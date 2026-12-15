@@ -147,7 +147,27 @@ Step-by-step instructions: `docs/HOSTING.md` (web), `docs/SUPABASE.md` (backend)
 
 ## 7. What you need to do, in order
 
-RUNBOOK_PLACEHOLDER
+Do these in order. Each step links to the detailed guide. Times are for a first-timer.
+
+| # | Step | Where | Time | Cost |
+| --- | --- | --- | --- | --- |
+| 1 | Try the demo: install the APK from the latest Release, or run `npm install` then `npm run dev` | GitHub Releases / your laptop | 5 min | ₹0 |
+| 2 | Create a Supabase project in **Mumbai (ap-south-1)**; run `supabase/schema.sql` in the SQL editor | `docs/SUPABASE.md` §1-2 | 10 min | ₹0 |
+| 3 | Auth settings: email sign-in on, "Confirm email" off for a pilot, site URL set later | `docs/SUPABASE.md` §3 | 5 min | ₹0 |
+| 4 | Make VAPID keys (`npx web-push generate-vapid-keys`); deploy the `push`, `feed` and `ics-sync` functions; set the function secrets | `docs/SUPABASE.md` §5-7 | 20 min | ₹0 |
+| 5 | Run `supabase/cron.sql` after replacing its two placeholders (project URL, cron secret) | `docs/SUPABASE.md` §8 | 5 min | ₹0 |
+| 6 | Host the site on **Cloudflare Pages**: connect `Maaariyo/calENDER`, build `npm run build`, output `out`, add the four `NEXT_PUBLIC_*` variables | `docs/HOSTING.md` §1a | 15 min | ₹0 |
+| 7 | Put the live address into Supabase (Site URL, redirect URLs) and into the `NEXT_PUBLIC_SITE_URL` variable | `docs/HOSTING.md` §1a, `docs/SUPABASE.md` §3 | 5 min | ₹0 |
+| 8 | Add the same four values as **GitHub repository secrets** so the Android/iOS builds are connected, not demo | `docs/RELEASE.md` §1a | 5 min | ₹0 |
+| 9 | Create an Android release key (`keytool`), store it as 4 secrets, **back it up offline** | `docs/RELEASE.md` §1b | 10 min | ₹0 |
+| 10 | Make sure GitHub Actions runs on the repo (Actions tab → enable workflows) | GitHub → Actions | 2 min | ₹0 |
+| 11 | Tag a release: `git tag v0.2.0 && git push --tags` → APK + IPA appear on Releases | `docs/RELEASE.md` §2 | 15 min (build) | ₹0 |
+| 12 | Set up custom SMTP (Resend or Brevo) before inviting people outside your Supabase team | `docs/HOSTING.md` §3 | 15 min | ₹0 |
+| 13 | Add UptimeRobot (keeps an eye on the site) and Cloudflare Web Analytics | `docs/HOSTING.md` §6 | 10 min | ₹0 |
+| 14 | Before going public: privacy policy page, in-app account deletion, trademark search for "Groupy" | Section 9 above | 1-2 days | ₹0-5,000 (search/filing) |
+| 15 | Optional, paid: Google Play (USD 25 one-time) and Apple Developer (USD 99/year) store listings | `docs/RELEASE.md` §7 | 1-2 weeks incl. review | see left |
+
+Total to a working, connected, free pilot: about **2 hours**.
 
 ---
 

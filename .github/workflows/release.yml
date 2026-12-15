@@ -319,6 +319,8 @@ jobs:
           cat > notes.md <<'NOTES'
           Groupy @VERSION@: one shared calendar for groups of 2 to 6 people. Built from commit @SHA@.
 
+          ![Groupy on a phone: Home, week view with busy lanes, Find a time, and a group](https://raw.githubusercontent.com/@REPO@/@FULLSHA@/docs/screens/hero.png)
+
           @MODE@
 
           ### Android: Groupy-@VERSION@.apk
@@ -336,7 +338,8 @@ jobs:
 
           SHA256SUMS.txt lists each file's checksum. Full instructions: @DOCS@
           NOTES
-          sed -i -e "s|@VERSION@|$VERSION|g" -e "s|@SHA@|$short_sha|g" -e "s|@DOCS@|$docs|g" notes.md
+          sed -i -e "s|@VERSION@|$VERSION|g" -e "s|@SHA@|$short_sha|g" -e "s|@DOCS@|$docs|g" \
+            -e "s|@REPO@|$GITHUB_REPOSITORY|g" -e "s|@FULLSHA@|$GITHUB_SHA|g" notes.md
           # Replace the two paragraphs without sed, so their text needs no escaping.
           MODE_TEXT="$mode_text" SIGN_TEXT="$sign_text" node -e '
             const fs = require("fs");
@@ -352,9 +355,9 @@ jobs:
               --prerelease --target "$GITHUB_SHA" \
               --title "Groupy latest build ($VERSION, $short_sha)" --notes-file notes.md
           elif gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            # Re-run for a tag that already has a release: replace its files and notes.
+            # The release already exists (published by hand or by an earlier run): add or replace the files
+            # and keep its notes, so hand-written notes and screenshots survive a CI run.
             gh release upload "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes.md
           else
             prerelease=()
             case "$VERSION" in *-*) prerelease=(--prerelease) ;; esac
