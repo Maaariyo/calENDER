@@ -1,0 +1,360 @@
+name: Release apps
+
+# Builds the Android APK and the iOS IPA from the same static site (Capacitor wraps out/), then
+# publishes them on the repository's Releases page.
+#
+#   git tag v0.1.0 && git push --tags     -> Release "v0.1.0" with both files (docs/RELEASE.md)
+#   Actions -> Release apps -> Run workflow -> the "latest" pre-release is replaced with this build
+#
+# Hosted or demo mode is decided when the site is built, not when the app runs: the NEXT_PUBLIC_*
+# values are written into the JavaScript bundle. lib/repo/index.ts uses Supabase only when both
+# NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY are set, so if those repository secrets
+# are missing (Settings -> Secrets and variables -> Actions) the empty values make the apps run in
+# demo mode: sample groups, data kept only on that phone, nothing shared. Add the secrets and build
+# again to get apps that sign in to your Supabase project.
+
+on:
+  push:
+    tags: ["v*"]
+    branches: [ci-test]  # TEMPORARY: pipeline test branch only
+  workflow_dispatch:
+
+# Build jobs only read the code. The publish job below asks for write access for itself alone.
+permissions:
+  contents: read
+
+# One release run per tag or branch at a time; never cancel a run that may be half-way through publishing.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  version:
+    name: Work out the version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      short: ${{ steps.v.outputs.short }}
+      tag: ${{ steps.v.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: v
+        # A tag v1.2.3 gives version 1.2.3. A manual run uses package.json's version and the "latest" tag.
+        # The version goes into file names, Gradle and Xcode, so it must be plain digits and dots
+        # (plus an optional -suffix such as -beta.1).
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            tag="$GITHUB_REF_NAME"
+            version="${tag#v}"
+          else
+            tag="latest"
+            version="$(node -p 'require("./package.json").version')"
+          fi
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
+            echo "::error::Tags must look like v1.2.3 or v1.2.3-beta.1 (got a version that doesn't)."
+            exit 1
+          fi
+          {
+            echo "version=$version"
+            echo "short=${version%%-*}"
+            echo "tag=$tag"
+          } >> "$GITHUB_OUTPUT"
+          echo "Version $version, release tag $tag, build number $GITHUB_RUN_NUMBER"
+
+  android:
+    name: Android APK
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    outputs:
+      signing: ${{ steps.apk.outputs.signing }}
+      mode: ${{ steps.site.outputs.mode }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      # Capacitor 8's Android build needs JDK 21.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+
+      - name: Build the site (out/)
+        id: site
+        env:
+          # Empty when the secret doesn't exist -> demo mode (see the note at the top of this file).
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          NEXT_PUBLIC_SITE_URL: ${{ secrets.NEXT_PUBLIC_SITE_URL }}
+          NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${{ secrets.NEXT_PUBLIC_VAPID_PUBLIC_KEY }}
+        run: |
+          if [ -n "$NEXT_PUBLIC_SUPABASE_URL" ] && [ -n "$NEXT_PUBLIC_SUPABASE_ANON_KEY" ]; then
+            echo "mode=hosted" >> "$GITHUB_OUTPUT"
+            echo "Building in hosted mode (Supabase secrets found)."
+            if [ -z "$NEXT_PUBLIC_SITE_URL" ]; then
+              echo "::warning::NEXT_PUBLIC_SITE_URL is not set, so invite links shared from the app can't point at your website. Add it as a repository secret."
+            fi
+          else
+            echo "mode=demo" >> "$GITHUB_OUTPUT"
+            echo "::notice::No Supabase secrets: this build runs in demo mode (data stays on the phone). See docs/RELEASE.md."
+          fi
+          npm run build
+
+      - name: Create the Android project
+        run: npx cap add android
+
+      # Icons and splash screens from assets/ (made by scripts/icons.mjs). The tool also reads
+      # assets/icon.svg as a "logo" and draws from it first; the PNGs then replace those files. The
+      # colours keep anything drawn from the logo on true black.
+      - name: Icons and splash screens
+        run: >-
+          npx --yes @capacitor/assets@4.0.0 generate --android
+          --iconBackgroundColor "#000000" --iconBackgroundColorDark "#000000"
+          --splashBackgroundColor "#000000" --splashBackgroundColorDark "#000000"
+
+      # versionCode must grow with every build Android should accept as an update; the run number does.
+      - name: Set the app version
+        run: |
+          sed -i -E \
+            -e "s/^([[:space:]]*)versionCode [0-9]+/\1versionCode $GITHUB_RUN_NUMBER/" \
+            -e "s/^([[:space:]]*)versionName \"[^\"]*\"/\1versionName \"$VERSION\"/" \
+            android/app/build.gradle
+          grep -Eq "versionCode $GITHUB_RUN_NUMBER\$" android/app/build.gradle
+          grep -Eq "versionName \"$VERSION\"\$" android/app/build.gradle
+          grep -E "versionCode|versionName" android/app/build.gradle
+
+      - name: Copy the site and plugins into the Android project
+        run: npx cap sync android
+
+      # Always built: it proves the project compiles, and it is the download when there is no keystore.
+      - name: Build the debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      # With the four keystore secrets (docs/RELEASE.md) the download is a release APK signed with your
+      # own key, so each new version installs over the last one. Without them it is the debug APK.
+      - name: Sign a release APK, or use the debug APK
+        id: apk
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          mkdir -p dist
+          out="dist/Groupy-$VERSION.apk"
+          outputs=android/app/build/outputs/apk
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            (cd android && ./gradlew assembleRelease --no-daemon --stacktrace)
+            sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+            tools="$(find "$sdk/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+            echo "Signing with build-tools $(basename "$tools")"
+            keystore="$RUNNER_TEMP/groupy-release.jks"
+            trap 'rm -f "$keystore" "$RUNNER_TEMP/aligned.apk"' EXIT
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$keystore"
+            "$tools/zipalign" -f -p 4 "$outputs/release/app-release-unsigned.apk" "$RUNNER_TEMP/aligned.apk"
+            "$tools/apksigner" sign \
+              --ks "$keystore" --ks-key-alias "$ANDROID_KEY_ALIAS" \
+              --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
+              --out "$out" "$RUNNER_TEMP/aligned.apk"
+            "$tools/apksigner" verify --print-certs "$out"
+            echo "signing=release" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No Android keystore secrets: publishing the debug-signed APK. See docs/RELEASE.md to sign with your own key."
+            cp "$outputs/debug/app-debug.apk" "$out"
+            echo "signing=debug" >> "$GITHUB_OUTPUT"
+          fi
+          ls -l dist
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: groupy-android
+          path: dist/Groupy-*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  ios:
+    name: iOS IPA (unsigned)
+    needs: version
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      VERSION_SHORT: ${{ needs.version.outputs.short }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      # Capacitor ships its iOS library prebuilt; the newest stable Xcode on the runner can always read it.
+      - name: Use the newest stable Xcode
+        run: |
+          xcode="$(find /Applications -maxdepth 1 -name 'Xcode_[0-9]*.app' | grep -viE 'beta|release_candidate|_rc' | sort -V | tail -n 1)"
+          if [ -n "$xcode" ]; then sudo xcode-select -s "$xcode/Contents/Developer"; fi
+          xcodebuild -version
+
+      - run: npm ci
+
+      - name: Build the site (out/)
+        env:
+          # Same as the Android job: empty secrets -> demo mode.
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          NEXT_PUBLIC_SITE_URL: ${{ secrets.NEXT_PUBLIC_SITE_URL }}
+          NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${{ secrets.NEXT_PUBLIC_VAPID_PUBLIC_KEY }}
+        run: npm run build
+
+      # Capacitor 8 creates a Swift Package Manager project (ios/App/App.xcodeproj, no CocoaPods).
+      - name: Create the iOS project
+        run: npx cap add ios
+
+      - name: Icons and splash screens
+        run: >-
+          npx --yes @capacitor/assets@4.0.0 generate --ios
+          --iconBackgroundColor "#000000" --iconBackgroundColorDark "#000000"
+          --splashBackgroundColor "#000000" --splashBackgroundColorDark "#000000"
+
+      - name: Copy the site and plugins into the iOS project
+        run: npx cap sync ios
+
+      # No signing here: Apple only lets an app run once it is signed for a particular Apple ID, which
+      # AltStore or Sideloadly do while installing (or you, with a paid developer account).
+      # The version goes in as build settings (Info.plist reads MARKETING_VERSION and CURRENT_PROJECT_VERSION).
+      - name: Build the app
+        run: |
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            MARKETING_VERSION="$VERSION_SHORT" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            build
+
+      # An .ipa is a zip with the app inside a Payload folder.
+      - name: Package the IPA
+        run: |
+          app="build/Build/Products/Release-iphoneos/App.app"
+          test -d "$app" || { echo "::error::$app was not built"; exit 1; }
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" -c "Print :CFBundleVersion" "$app/Info.plist"
+          rm -rf Payload && mkdir Payload && cp -R "$app" Payload/
+          mkdir -p dist
+          zip -qry "dist/Groupy-$VERSION-unsigned.ipa" Payload
+          ls -l dist
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: groupy-ios
+          path: dist/Groupy-*-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: Publish on Releases
+    needs: [version, android, ios]
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: groupy-*
+          merge-multiple: true
+          path: dist
+
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+          VERSION: ${{ needs.version.outputs.version }}
+          SIGNING: ${{ needs.android.outputs.signing }}
+          MODE: ${{ needs.android.outputs.mode }}
+        run: |
+          cd dist
+          sha256sum Groupy-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          files=(Groupy-* SHA256SUMS.txt)
+          short_sha="${GITHUB_SHA:0:7}"
+          docs="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/RELEASE.md"
+
+          if [ "$MODE" = "hosted" ]; then
+            mode_text="These apps sign in to this project's Groupy server (Supabase): create an account or sign in, and your groups sync with everyone in them."
+          else
+            mode_text="**Demo mode.** This build was made without the Supabase secrets, so it opens with sample groups and keeps data only on that phone (nothing is shared). To get connected apps, add the secrets listed in docs/RELEASE.md and build again."
+          fi
+          if [ "$SIGNING" = "release" ]; then
+            sign_text="Signed with this project's release key, so later versions install over this one and keep your data."
+          else
+            sign_text="Debug-signed (no release keystore set up yet). Each build has a different key: to install a newer build, uninstall the old one first (demo data on the phone is lost). docs/RELEASE.md explains how to set up a key."
+          fi
+
+          cat > notes.md <<'NOTES'
+          Groupy @VERSION@: one shared calendar for groups of 2 to 6 people. Built from commit @SHA@.
+
+          @MODE@
+
+          ### Android: Groupy-@VERSION@.apk
+          1. On the Android phone, tap **Groupy-@VERSION@.apk** under Assets below to download it.
+          2. Open the download. Android asks to allow installs from your browser (or Files app): tap **Settings**, turn on **Allow from this source**, go back and tap **Install**.
+          3. If Play Protect warns about an unknown app, tap **More details**, then **Install anyway**.
+
+          @SIGNING@
+
+          ### iPhone and iPad: Groupy-@VERSION@-unsigned.ipa
+          iPhones only run apps signed for an Apple ID, and this file is unsigned. Pick one:
+          - **Free Apple ID**: install it with [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io) from a Mac or Windows PC. Apps signed with a free Apple ID stop opening after 7 days until AltStore or Sideloadly re-signs them (AltStore can do this in the background over the same Wi-Fi), and a free Apple ID can have 3 such apps at a time.
+          - **Paid Apple Developer account** ($99 a year): re-sign the IPA with your certificate and install it on your registered devices, or upload a signed build to TestFlight.
+          - **No computer?** Use Groupy in Safari instead: open the website, tap **Share**, then **Add to Home Screen**.
+
+          SHA256SUMS.txt lists each file's checksum. Full instructions: @DOCS@
+          NOTES
+          sed -i -e "s|@VERSION@|$VERSION|g" -e "s|@SHA@|$short_sha|g" -e "s|@DOCS@|$docs|g" notes.md
+          # Replace the two paragraphs without sed, so their text needs no escaping.
+          MODE_TEXT="$mode_text" SIGN_TEXT="$sign_text" node -e '
+            const fs = require("fs");
+            const t = fs.readFileSync("notes.md", "utf8").replace("@MODE@", process.env.MODE_TEXT).replace("@SIGNING@", process.env.SIGN_TEXT);
+            fs.writeFileSync("notes.md", t);
+          '
+          cat notes.md
+
+          if [ "$TAG" = "latest" ]; then
+            # Manual run: replace the rolling "latest" pre-release (and its tag) with this build.
+            gh release delete latest --repo "$GITHUB_REPOSITORY" --cleanup-tag -y || true
+            gh release create latest "${files[@]}" --repo "$GITHUB_REPOSITORY" \
+              --prerelease --target "$GITHUB_SHA" \
+              --title "Groupy latest build ($VERSION, $short_sha)" --notes-file notes.md
+          elif gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            # Re-run for a tag that already has a release: replace its files and notes.
+            gh release upload "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes.md
+          else
+            prerelease=()
+            case "$VERSION" in *-*) prerelease=(--prerelease) ;; esac
+            gh release create "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --verify-tag \
+              "${prerelease[@]}" --title "Groupy $VERSION" --notes-file notes.md
+          fi
