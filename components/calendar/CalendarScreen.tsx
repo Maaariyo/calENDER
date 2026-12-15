@@ -6,16 +6,18 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { buildOccurrences, byDay, type AgendaOptions } from "@/lib/agenda";
 import { addDays, addMonths, at, dow, fmtDay, fmtDate, fmtMonth, isYmd, monthGrid, parseYmd, startOfWeek, WEEKDAYS_LONG, ymd } from "@/lib/dates";
 import { membersOf, myMember } from "@/lib/people";
-import { useBusy, useStore } from "@/lib/store";
-import type { GEvent, Occurrence } from "@/lib/types";
+import { useStore } from "@/lib/store";
+import type { BusyBlock, GEvent, Member, Occurrence } from "@/lib/types";
 import { Avatar } from "@/components/Avatars";
 import { GroupSwitcher } from "@/components/GroupSwitcher";
 import { QuickAdd } from "@/components/QuickAdd";
+import { busyByMember } from "@/components/together/busy";
 import { Button, Chip, cx, IconButton } from "@/components/ui";
 import { AgendaView } from "./AgendaView";
+import { freeTogether, laneMembers, type DayRange } from "./lanes";
 import { MonthView } from "./MonthView";
 import { OccurrenceSheet } from "./OccurrenceSheet";
-import { AGENDA_DAYS, CALENDAR_VIEWS, dedupeBusy, hhmm, isCalendarView, rangeTitle, settingsOf, type CalendarView } from "./shared";
+import { AGENDA_DAYS, CALENDAR_VIEWS, hhmm, isCalendarView, rangeTitle, settingsOf, type CalendarView } from "./shared";
 import { TimeGrid } from "./TimeGrid";
 
 type Layer = "busy" | "mine" | "milestones";
@@ -29,6 +31,49 @@ const LAYER_CHIPS: { id: Layer; label: string; icon: typeof Users }[] = [
   { id: "milestones", label: "Milestones", icon: Cake },
 ];
 const HOUR_MS = 3_600_000;
+const NO_BUSY: BusyBlock[] = [];
+const NO_MEMBERS: Member[] = [];
+const BUSY_HINT_ID = "calendar-busy-hint";
+
+/**
+ * Other members' busy blocks for ONE group over [from, to), through the Repo (demo and hosted alike). Pass null to
+ * load nothing (with "All groups" busy times aren't shown, so they aren't fetched). Reloads when data changes.
+ * `ready`: nothing is loading. `known`: the blocks really were loaded (not offline, no error), so "free" can be trusted.
+ */
+function useGroupBusy(groupId: string | null, from: Date, to: Date): { blocks: BusyBlock[]; ready: boolean; known: boolean } {
+  const { repo, data, version } = useStore();
+  const [state, setState] = useState<{ key: string; blocks: BusyBlock[]; known: boolean }>({ key: "", blocks: NO_BUSY, known: false });
+  const fromIso = from.toISOString();
+  const toIso = to.toISOString();
+  const key = groupId && data && !data.offlineSince ? `${groupId}|${fromIso}|${toIso}` : "";
+  useEffect(() => {
+    if (!key || !groupId) return;
+    let live = true;
+    repo.loadBusy([groupId], fromIso, toIso).then(
+      (blocks) => live && setState({ key, blocks, known: true }),
+      () => live && setState({ key, blocks: NO_BUSY, known: false }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [repo, key, groupId, fromIso, toIso, version]);
+  // Blocks loaded for another group or period are never shown (no flash of the wrong people's time).
+  if (!key) return { blocks: NO_BUSY, ready: true, known: false };
+  return state.key === key ? { blocks: state.blocks, ready: true, known: state.known } : { blocks: NO_BUSY, ready: false, known: false };
+}
+
+/**
+ * `value` once `ready`; while not ready, the last ready value with the same `tag` (else `fallback`). Keeps busy lanes
+ * and the "free together" tint steady while the next period's busy times load, instead of flashing "everyone free".
+ */
+function useSettled<T>(value: T, ready: boolean, tag: string, fallback: T): T {
+  const [settled, setSettled] = useState<{ tag: string; value: T } | null>(null);
+  useEffect(() => {
+    if (ready) setSettled((prev) => (prev && prev.tag === tag && prev.value === value ? prev : { tag, value }));
+  }, [ready, tag, value]);
+  if (ready) return value;
+  return settled && settled.tag === tag ? settled.value : fallback;
+}
 
 /** Calendar screen: month, week, day and agenda views of everything in scope. URL: ?date=YYYY-MM-DD&view=… */
 export function CalendarScreen() {
@@ -79,7 +124,7 @@ export function CalendarScreen() {
   // Member filter chips belong to the group in scope; switching scope drops the filter.
   const [filter, setFilter] = useState<{ scope: string; ids: string[] }>({ scope: "all", ids: [] });
   const scopeGroup = data && scope !== "all" && data.groups.some((g) => g.id === scope) ? scope : null;
-  const groupMembers = useMemo(() => (data && scopeGroup ? membersOf(data, scopeGroup) : []), [data, scopeGroup]);
+  const groupMembers = useMemo(() => (data && scopeGroup ? membersOf(data, scopeGroup) : NO_MEMBERS), [data, scopeGroup]);
   const filterKey = filter.scope === scope ? filter.ids.filter((id) => groupMembers.some((m) => m.id === id)).join(",") : "";
   const me = data && scopeGroup ? myMember(data, scopeGroup) : undefined;
   const toggleMember = (id: string) => {
@@ -110,7 +155,13 @@ export function CalendarScreen() {
 
   const from = useMemo(() => parseYmd(range.first), [range.first]);
   const to = useMemo(() => parseYmd(addDays(range.last, 1)), [range.last]);
-  const busy = useBusy(from, to);
+  const timeGrid = current === "week" || current === "day";
+
+  // Other people's busy time only makes sense for one group: with "All groups" it would bury my own plans under
+  // everyone's stripes. The month view never draws it either.
+  const busyAvailable = !!scopeGroup;
+  const showBusy = busyAvailable && layers.busy && current !== "month";
+  const { blocks: busy, ready: busyReady, known: busyKnown } = useGroupBusy(showBusy ? scopeGroup : null, from, to);
 
   const opts = useMemo<AgendaOptions>(() => {
     const members = filterKey ? filterKey.split(",") : [];
@@ -121,17 +172,32 @@ export function CalendarScreen() {
       includePersonal: meIncluded,
       includeExternal: layers.mine && meIncluded,
       includeMilestones: layers.milestones,
-      includeBusy: layers.busy,
+      includeBusy: showBusy,
       members: members.length ? members : undefined,
     };
-  }, [scopeGroup, filterKey, me, layers]);
+  }, [scopeGroup, filterKey, me, layers, showBusy]);
 
-  const occurrences = useMemo(() => {
-    if (!data) return [];
-    const list = buildOccurrences(data, busy, from, to, opts);
-    return opts.groups === "all" && opts.includeBusy ? dedupeBusy(list, data) : list;
-  }, [data, busy, from, to, opts]);
+  const occurrences = useMemo(() => (data ? buildOccurrences(data, busy, from, to, opts) : []), [data, busy, from, to, opts]);
   const map = useMemo(() => byDay(occurrences, range.first, range.last), [occurrences, range.first, range.last]);
+
+  // Week/day: one thin lane per other person with busy time in view (member order, at most 5).
+  const lanesNow = useMemo(
+    () => (data && showBusy && timeGrid ? laneMembers(occurrences, groupMembers, data.me.user_id) : NO_MEMBERS),
+    [data, showBusy, timeGrid, occurrences, groupMembers],
+  );
+  const settleTag = `${scopeGroup}|${current}|${filterKey}`;
+  const lanes = useSettled(lanesNow, busyReady, settleTag, NO_MEMBERS);
+
+  // Week/day: when everyone (with an account, or everyone picked in the member filter) is free inside the daily
+  // window from settings. Busy = their busy blocks, group events they take part in, and for me my events and calendars.
+  const freeNow = useMemo<Map<string, DayRange[]> | null>(() => {
+    if (!data || !settings || !scopeGroup || !showBusy || !timeGrid || !busyKnown) return null;
+    const picked = filterKey ? filterKey.split(",") : groupMembers.filter((m) => m.user_id !== null).map((m) => m.id);
+    if (picked.length < 2) return null;
+    return freeTogether(busyByMember(data, busy, scopeGroup, picked, from, to), range.days, settings.day_start, settings.day_end);
+  }, [data, settings, scopeGroup, showBusy, timeGrid, busyKnown, filterKey, groupMembers, busy, from, to, range.days]);
+  // While loading, the previous period's map is kept: it has no entry for the new days, so nothing is tinted yet.
+  const free = useSettled(freeNow, busyReady, settleTag, null);
 
   // URL state. history.replaceState is integrated with the Next.js router (useSearchParams updates) and needs no
   // network round trip, so moving between periods is instant and works offline and inside the apps.
@@ -284,13 +350,28 @@ export function CalendarScreen() {
       <GroupSwitcher className="mb-2" />
 
       <div className="no-scrollbar -mx-4 mb-2 flex gap-2 overflow-x-auto px-4 pb-1" role="group" aria-label="Show on the calendar">
-        {LAYER_CHIPS.map(({ id, label, icon: Icon }) => (
-          <Chip key={id} active={layers[id]} onClick={() => toggleLayer(id)}>
-            <Icon size={15} aria-hidden />
-            {label}
-          </Chip>
-        ))}
+        {LAYER_CHIPS.map(({ id, label, icon: Icon }) => {
+          const off = id === "busy" && !busyAvailable;
+          return (
+            <Chip
+              key={id}
+              active={layers[id] && !off}
+              aria-disabled={off || undefined}
+              aria-describedby={off ? BUSY_HINT_ID : undefined}
+              onClick={() => !off && toggleLayer(id)}
+              className={off ? "cursor-not-allowed opacity-50" : undefined}
+            >
+              <Icon size={15} aria-hidden />
+              {label}
+            </Chip>
+          );
+        })}
       </div>
+      {!busyAvailable && data.groups.length > 0 && (
+        <p id={BUSY_HINT_ID} className="mb-2 text-xs text-muted">
+          Pick a group to see when people are busy
+        </p>
+      )}
 
       {scopeGroup && groupMembers.length > 0 && (
         <div className="no-scrollbar -mx-4 mb-2 flex gap-2 overflow-x-auto px-4 pb-1" role="group" aria-label="Show people">
@@ -309,11 +390,23 @@ export function CalendarScreen() {
 
       <div className="mt-2" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         {view === null ? null : current === "month" ? (
-          <MonthView days={range.days} month={date.slice(0, 7)} map={map} data={data} todayStr={todayStr} selected={date} settings={settings} onPickDay={onPickDay} />
+          <MonthView days={range.days} month={date.slice(0, 7)} map={map} todayStr={todayStr} selected={date} settings={settings} onPickDay={onPickDay} />
         ) : current === "agenda" ? (
           <AgendaView map={map} data={data} todayStr={todayStr} settings={settings} onOpen={onOpen} />
         ) : (
-          <TimeGrid days={range.days} map={map} data={data} todayStr={todayStr} now={now} settings={settings} onOpen={onOpen} onSlot={onSlot} onPickDay={onPickDay} />
+          <TimeGrid
+            days={range.days}
+            map={map}
+            lanes={lanes}
+            free={free}
+            data={data}
+            todayStr={todayStr}
+            now={now}
+            settings={settings}
+            onOpen={onOpen}
+            onSlot={onSlot}
+            onPickDay={onPickDay}
+          />
         )}
       </div>
 

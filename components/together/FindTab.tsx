@@ -1,17 +1,18 @@
 "use client";
 
-import { CalendarPlus, CalendarSearch, Check, Users } from "lucide-react";
+import { CalendarSearch, Users } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { Avatar } from "@/components/Avatars";
 import { plural, settingsOf } from "@/components/lists/shared";
-import { buttonClass, Button, Card, Chip, cx, EmptyState, Input, SectionLabel } from "@/components/ui";
-import { addDays, at, fmtDate, fmtDay, fmtRange, fmtTime, parseYmd, ymd } from "@/lib/dates";
+import { buttonClass, Button, Card, Chip, EmptyState, Input, SectionLabel } from "@/components/ui";
+import { addDays, at, fmtTime, parseYmd, ymd } from "@/lib/dates";
 import { findTimes, type FreeSlot } from "@/lib/freetime";
 import { groupById, membersOf } from "@/lib/people";
 import { useBusy, useData } from "@/lib/store";
 import type { Member } from "@/lib/types";
 import { busyByMember } from "./busy";
+import { FindResults, joinNames, slotSpeech } from "./FindResults";
 
 /** label: the chip; long: in sentences ("shorter than 2 hours"); slot: before a noun ("no 2-hour slot"). */
 const DURATIONS: readonly { min: number; label: string; long: string; slot: string }[] = [
@@ -26,15 +27,12 @@ const RANGES = [7, 14, 30] as const;
 /** Busy blocks are fetched for the longest range once, so switching the range needs no new request. */
 const MAX_RANGE = 30;
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+/** Results fit as compact chips, so ask for more than findTimes' default 12. The best one is still first. */
+const RESULT_LIMIT = 24;
 
 const toMinutes = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5));
 /** A time input can't show 24:00; the closest it can is 23:59. */
 const forTimeInput = (s: string) => (s === "24:00" ? "23:59" : s.slice(0, 5));
-
-function joinNames(names: string[]): string {
-  if (names.length <= 1) return names.join("");
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-}
 
 /** Together > Find a time: slots when the chosen members of one group are free (or all but one). */
 export function FindTab() {
@@ -48,6 +46,7 @@ export function FindTab() {
   const [dayStart, setDayStart] = useState(() => forTimeInput(settings.day_start));
   const [dayEnd, setDayEnd] = useState(() => forTimeInput(settings.day_end));
   const [allButOne, setAllButOne] = useState(false);
+  const resultsId = useId();
 
   const scoped = scope !== "all" && data.groups.some((g) => g.id === scope);
   const groupId = scoped ? scope : data.groups.some((g) => g.id === picked) ? picked : (data.groups[0]?.id ?? "");
@@ -81,19 +80,8 @@ export function FindTab() {
     if (!groupId || ids.length === 0 || !windowOk) return [];
     const to = parseYmd(addDays(fromDay, days));
     const busy = busyByMember(data, blocks, groupId, ids, fromDate, to);
-    return findTimes({ from: fromDay, days, durationMin: duration, dayStart, dayEnd, members: ids, busyByMember: busy, now, minFree, limit: 12 });
+    return findTimes({ from: fromDay, days, durationMin: duration, dayStart, dayEnd, members: ids, busyByMember: busy, now, minFree, limit: RESULT_LIMIT });
   }, [data, blocks, groupId, selectedKey, fromDay, fromDate, days, duration, dayStart, dayEnd, now, minFree, windowOk]);
-
-  const byDay = useMemo(() => {
-    const map = new Map<string, FreeSlot[]>();
-    for (const s of [...slots].sort((a, b) => a.start.getTime() - b.start.getTime())) {
-      const d = ymd(s.start);
-      const list = map.get(d);
-      if (list) list.push(s);
-      else map.set(d, [s]);
-    }
-    return [...map.entries()];
-  }, [slots]);
 
   if (!group) {
     return (
@@ -111,11 +99,6 @@ export function FindTab() {
   }
 
   const nameOf = (m: Member) => (m.user_id === meId ? "You" : m.display_name);
-  const names = (ids: string[]) =>
-    ids
-      .map((id) => members.find((m) => m.id === id))
-      .filter((m): m is Member => !!m)
-      .map((m, i) => (i > 0 && m.user_id === meId ? "you" : nameOf(m)));
   const hidden = selected.filter((m) => m.user_id !== null && m.user_id !== meId && m.share_mode === "none");
   const managed = selected.filter((m) => m.user_id === null);
 
@@ -139,6 +122,13 @@ export function FindTab() {
   const longer = RANGES.find((r) => r > days);
   const shorter = [...DURATIONS].reverse().find((d) => d.min < duration);
   const windowText = windowOk ? `${fmtTime(at(fromDay, dayStart), tf)} and ${fmtTime(at(fromDay, dayEnd), tf)}` : "";
+  const noneText = windowOk ? `No ${length.slot} slot between ${windowText} in the next ${days} days when ${whenFree}.` : "Fix the daily window to search.";
+  const status =
+    selected.length === 0
+      ? "Pick at least one person."
+      : slots.length === 0
+        ? `No times found. ${noneText}`
+        : `${plural(slots.length, "free time")} found. Best time: ${slotSpeech(slots[0], { people: selected, meId, tf, today: fromDay })}.`;
 
   return (
     <div className="grid items-start gap-4 md:grid-cols-2 md:gap-6">
@@ -239,19 +229,23 @@ export function FindTab() {
         <p className="text-xs text-muted">Uses the busy times people share with this group, group events they take part in, and your own events and calendars.</p>
       </Card>
 
-      <section aria-live="polite">
-        <SectionLabel>Free times</SectionLabel>
+      <section aria-labelledby={resultsId}>
+        <SectionLabel>
+          <span id={resultsId}>Free times</span>
+        </SectionLabel>
+        {/* Announces a short summary instead of the whole result list, which can hold 24 times. */}
+        <p role="status" className="sr-only">
+          {status}
+        </p>
         {selected.length === 0 ? (
           <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-sm text-muted">Pick at least one person.</p>
-        ) : byDay.length === 0 ? (
+        ) : slots.length === 0 ? (
           <Card className="p-4">
             <div className="flex items-start gap-3">
               <CalendarSearch size={22} aria-hidden className="mt-0.5 shrink-0 text-muted" />
               <div className="min-w-0">
                 <p className="font-bold">No times found</p>
-                <p className="mt-1 text-sm text-muted">
-                  {windowOk ? `No ${length.slot} slot between ${windowText} in the next ${days} days when ${whenFree}.` : "Fix the daily window to search."}
-                </p>
+                <p className="mt-1 text-sm text-muted">{noneText}</p>
               </div>
             </div>
             {windowOk && (
@@ -278,47 +272,7 @@ export function FindTab() {
             )}
           </Card>
         ) : (
-          <div className="space-y-4">
-            {byDay.map(([day, list]) => {
-              const rel = fmtDay(day, fromDay);
-              const dayLabel = rel === "Today" || rel === "Tomorrow" ? `${rel} · ${fmtDate(day)}` : rel;
-              return (
-                <div key={day}>
-                  <h3 className="mb-1.5 text-sm font-bold text-muted">{dayLabel}</h3>
-                  <ul className="space-y-2">
-                    {list.map((s) => {
-                      const everyone = s.free.length === selected.length;
-                      const range = fmtRange({ all_day: false, start: s.start, end: s.end }, tf);
-                      const freeLabel = everyone ? "Everyone free" : `${s.free.length} of ${selected.length} free · ${joinNames(names(s.busy))} busy`;
-                      return (
-                        <li key={s.start.getTime()}>
-                          <button
-                            type="button"
-                            onClick={() => plan(s)}
-                            className="flex min-h-14 w-full items-center gap-3 rounded-xl border border-line bg-card px-3 py-2.5 text-left transition-colors hover:border-muted/60 focus-visible:outline-2 focus-visible:outline-accent"
-                          >
-                            <span className="min-w-0 flex-1">
-                              <span className="sr-only">{dayLabel}, </span>
-                              <span className="block font-bold">{range}</span>
-                              <span className={cx("mt-0.5 flex items-center gap-1 text-sm", everyone ? "text-ok" : "text-muted")}>
-                                {everyone && <Check size={14} aria-hidden />}
-                                <span className="min-w-0">{freeLabel}</span>
-                              </span>
-                              <span className="sr-only">. Start a plan at this time.</span>
-                            </span>
-                            <CalendarPlus size={20} aria-hidden className="shrink-0 text-accent" />
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              );
-            })}
-            <p className="text-xs text-muted">
-              Showing {plural(slots.length, "time")}. Tap one to start a plan with the people who are free.
-            </p>
-          </div>
+          <FindResults slots={slots} people={selected} meId={meId} tf={tf} today={fromDay} onPlan={plan} />
         )}
       </section>
     </div>

@@ -42,11 +42,6 @@ export function busyOwner(o: Occurrence, data: Data): string {
   return (o.busy && memberById(data, o.busy.member_id)?.display_name) || "Someone";
 }
 
-/** Short text drawn on a block: the title, or "Asha · Busy" for someone's busy time. */
-export function blockText(o: Occurrence, data: Data): string {
-  return o.source === "busy" ? `${busyOwner(o, data)} · ${o.title}` : o.title;
-}
-
 /** Where an occurrence comes from: group name, "Just me", calendar name or member. */
 export function occContext(o: Occurrence, data: Data): string {
   const group = groupById(data, o.group_id);
@@ -121,30 +116,4 @@ export function hourLabel(h: number, f: Settings["time_format"]): string {
   if (f === "24h") return `${pad(h)}:00`;
   const suffix = h < 12 ? "am" : "pm";
   return `${h % 12 === 0 ? 12 : h % 12} ${suffix}`;
-}
-
-/**
- * Under "All groups", someone who shares two of my groups would show the same busy time once per group. Keep one
- * block per person and time, preferring the one that shows a title.
- */
-export function dedupeBusy(occ: Occurrence[], data: Data): Occurrence[] {
-  const userOf = new Map(data.members.map((m) => [m.id, m.user_id]));
-  const kept = new Map<string, number>();
-  const out: Occurrence[] = [];
-  for (const o of occ) {
-    const user = o.source === "busy" && o.busy ? userOf.get(o.busy.member_id) : null;
-    if (!user || !o.busy) {
-      out.push(o);
-      continue;
-    }
-    const k = `${user}|${o.busy.all_day}|${o.busy.start_at}|${o.busy.end_at}`;
-    const at = kept.get(k);
-    if (at === undefined) {
-      kept.set(k, out.length);
-      out.push(o);
-    } else if (out[at].busy?.title === null && o.busy.title !== null) {
-      out[at] = o;
-    }
-  }
-  return out;
 }

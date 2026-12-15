@@ -2,9 +2,9 @@
 
 import { memo, useMemo } from "react";
 import { fmtDate, fmtTime, parseYmd, weekdayHeaders } from "@/lib/dates";
-import type { Data, Occurrence, Settings } from "@/lib/types";
+import type { Occurrence, Settings } from "@/lib/types";
 import { cx } from "@/components/ui";
-import { blockClass, blockStyle, blockText, busyOwner, bySourcePriority } from "./shared";
+import { blockClass, blockStyle, bySourcePriority } from "./shared";
 
 const MAX_BARS = 3;
 
@@ -14,12 +14,14 @@ interface Cell {
   total: number;
 }
 
-/** Six-week month grid. Each day shows up to 3 bars plus "+N"; tapping a day opens it in the day view. */
+/**
+ * Six-week month grid. Each day shows up to 3 bars plus "+N"; tapping a day opens it in the day view.
+ * Other people's busy time is never drawn here (events, milestones and my calendars only).
+ */
 export const MonthView = memo(function MonthView({
   days,
   month,
   map,
-  data,
   todayStr,
   selected,
   settings,
@@ -30,7 +32,6 @@ export const MonthView = memo(function MonthView({
   /** "YYYY-MM" of the month being shown. */
   month: string;
   map: Map<string, Occurrence[]>;
-  data: Data;
   todayStr: string;
   selected: string;
   settings: Settings;
@@ -39,7 +40,7 @@ export const MonthView = memo(function MonthView({
   const cells = useMemo<Cell[]>(
     () =>
       days.map((day) => {
-        const list = map.get(day) ?? [];
+        const list = (map.get(day) ?? []).filter((o) => o.source !== "busy");
         return { day, shown: bySourcePriority(list).slice(0, MAX_BARS), total: list.length };
       }),
     [days, map],
@@ -60,7 +61,6 @@ export const MonthView = memo(function MonthView({
           <DayCell
             key={c.day}
             cell={c}
-            data={data}
             inMonth={c.day.startsWith(month)}
             isToday={c.day === todayStr}
             isSelected={c.day === selected}
@@ -75,7 +75,6 @@ export const MonthView = memo(function MonthView({
 
 const DayCell = memo(function DayCell({
   cell,
-  data,
   inMonth,
   isToday,
   isSelected,
@@ -83,7 +82,6 @@ const DayCell = memo(function DayCell({
   onPickDay,
 }: {
   cell: Cell;
-  data: Data;
   inMonth: boolean;
   isToday: boolean;
   isSelected: boolean;
@@ -117,17 +115,8 @@ const DayCell = memo(function DayCell({
       <span aria-hidden className={cx("flex min-w-0 flex-col gap-0.5", !inMonth && "opacity-60")}>
         {shown.map((o) => (
           <span key={o.key} className={blockClass(o, "block truncate rounded-[4px] px-1 text-[10px] leading-4 font-semibold md:text-[11px]")} style={blockStyle(o)}>
-            {o.source === "busy" ? (
-              <>
-                <span className="md:hidden">{busyOwner(o, data)}</span>
-                <span className="hidden md:inline">{blockText(o, data)}</span>
-              </>
-            ) : (
-              <>
-                {!o.all_day && o.date === day && <span className="mr-1 hidden font-medium text-muted md:inline">{fmtTime(o.start, timeFormat)}</span>}
-                {o.title}
-              </>
-            )}
+            {!o.all_day && o.date === day && <span className="mr-1 hidden font-medium text-muted md:inline">{fmtTime(o.start, timeFormat)}</span>}
+            {o.title}
           </span>
         ))}
         {extra > 0 && <span className="px-1 text-[10px] leading-4 font-bold text-muted md:text-[11px]">+{extra}</span>}
