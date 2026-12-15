@@ -7,7 +7,7 @@
     "dev": "next dev",
     "build": "next build",
     "lint": "tsc --noEmit",
-    "test": "TZ=Asia/Kolkata node --test lib/*.test.ts",
+    "test": "TZ=Asia/Kolkata node --test lib/*.test.ts && TZ=America/New_York node --test lib/dst.test.ts",
     "test:e2e": "node --test e2e/*.test.ts",
     "icons": "node scripts/icons.mjs",
     "native:sync": "npm run build && npx cap sync",

@@ -1,0 +1,13 @@
+# Supabase CLI settings used when deploying the Edge Functions (`npx supabase functions deploy <name>`).
+# These three functions check their own credentials (cron secret, feed token, or the user's access token),
+# so the gateway's JWT check is turned off for them.
+project_id = "groupy"
+
+[functions.push]
+verify_jwt = false
+
+[functions.feed]
+verify_jwt = false
+
+[functions.ics-sync]
+verify_jwt = false
