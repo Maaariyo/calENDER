@@ -55,7 +55,7 @@ export function Chip({ active, children, color, className, ...rest }: ButtonHTML
       aria-pressed={active}
       {...rest}
       className={cx(
-        "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-accent",
+        "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-accent",
         active ? "border-accent bg-accent/15 text-ink" : "border-line bg-card text-muted hover:text-ink",
         className,
       )}

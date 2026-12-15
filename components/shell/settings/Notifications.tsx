@@ -187,7 +187,13 @@ export function NotificationsSection() {
   // isNative() reads window: decide after mount so the prerendered HTML and the first render agree.
   const [where, setWhere] = useState<"loading" | "native" | "web">("loading");
   useEffect(() => setWhere(isNative() ? "native" : "web"), []);
-  if (where === "loading") return <Card className="h-24 p-4" />;
+  if (where === "loading") {
+    return (
+      <Card className="p-4 text-sm text-muted">
+        <span role="status">Checking notifications…</span>
+      </Card>
+    );
+  }
   if (where === "native") return <PhoneNotifications />;
   if (repo.mode === "demo") {
     return (

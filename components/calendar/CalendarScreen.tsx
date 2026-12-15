@@ -15,7 +15,7 @@ import { Button, Chip, cx, IconButton } from "@/components/ui";
 import { AgendaView } from "./AgendaView";
 import { MonthView } from "./MonthView";
 import { OccurrenceSheet } from "./OccurrenceSheet";
-import { AGENDA_DAYS, CALENDAR_VIEWS, hhmm, isCalendarView, rangeTitle, settingsOf, type CalendarView } from "./shared";
+import { AGENDA_DAYS, CALENDAR_VIEWS, dedupeBusy, hhmm, isCalendarView, rangeTitle, settingsOf, type CalendarView } from "./shared";
 import { TimeGrid } from "./TimeGrid";
 
 type Layer = "busy" | "mine" | "milestones";
@@ -126,7 +126,11 @@ export function CalendarScreen() {
     };
   }, [scopeGroup, filterKey, me, layers]);
 
-  const occurrences = useMemo(() => (data ? buildOccurrences(data, busy, from, to, opts) : []), [data, busy, from, to, opts]);
+  const occurrences = useMemo(() => {
+    if (!data) return [];
+    const list = buildOccurrences(data, busy, from, to, opts);
+    return opts.groups === "all" && opts.includeBusy ? dedupeBusy(list, data) : list;
+  }, [data, busy, from, to, opts]);
   const map = useMemo(() => byDay(occurrences, range.first, range.last), [occurrences, range.first, range.last]);
 
   // URL state. history.replaceState is integrated with the Next.js router (useSearchParams updates) and needs no

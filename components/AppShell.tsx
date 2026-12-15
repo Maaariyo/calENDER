@@ -153,10 +153,12 @@ export function AppShell({ children }: { children: ReactNode }) {
 function Sidebar({ pathname, demo, email }: { pathname: string | null; demo: boolean; email: string | null }) {
   return (
     <aside className="fixed inset-y-0 left-0 z-[800] hidden w-60 flex-col border-r border-line bg-card px-3 pt-[max(1.25rem,env(safe-area-inset-top))] pb-4 md:flex">
-      <Link href="/" className="flex items-center gap-2 rounded-xl px-2 pb-6 focus-visible:outline-2 focus-visible:outline-accent" aria-label="Groupy home">
-        <GroupyWordmark size={28} />
+      <div className="flex items-center gap-2 px-2 pb-6">
+        <Link href="/" className="rounded-xl focus-visible:outline-2 focus-visible:outline-accent" aria-label="Groupy home">
+          <GroupyWordmark size={28} />
+        </Link>
         {demo && <DemoPill />}
-      </Link>
+      </div>
       <nav aria-label="Main" className="space-y-1">
         {[...NAV, SETTINGS].map((item) => {
           const active = isActive(pathname, item);

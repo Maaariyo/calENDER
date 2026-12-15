@@ -201,7 +201,8 @@ function EventDetails({ event, tapped, busy, onSkip }: { event: GEvent; tapped: 
   const inst = shownInstance(event, tapped, now);
   const valid = !Number.isNaN(inst.start.getTime()) && !Number.isNaN(inst.end.getTime());
   const multiDayAllDay = event.all_day && valid && diffDays(ymd(inst.start), ymd(inst.end)) > 1;
-  const when = !valid ? "Date not set" : multiDayAllDay ? fmtRange(inst, f) : `${fmtDay(inst.date, todayStr)} · ${fmtRange(inst, f)}`;
+  const span = { all_day: event.all_day, start: inst.start, end: inst.end };
+  const when = !valid ? "Date not set" : multiDayAllDay ? fmtRange(span, f) : `${fmtDay(inst.date, todayStr)} · ${fmtRange(span, f)}`;
   const repeat = repeatLabel(event);
   const skipped = event.repeat !== "none" ? event.skip_dates.length : 0;
   const reminders = [...event.reminders].sort((a, b) => a - b);
@@ -587,12 +588,8 @@ function EventForm({
         })
       : "";
 
-  const onGroup = (v: string) => {
-    const groupId = v || null;
-    // A different group has different people and goals: start those over.
-    const only = groupId && f.kind === "plan" ? data.goals.filter((g) => g.group_id === groupId && g.active) : [];
-    set({ groupId, attendees: [], goalId: only.length === 1 ? only[0].id : null });
-  };
+  // A different group has different people and goals: start those over.
+  const onGroup = (v: string) => set({ groupId: v || null, attendees: [], goalId: null });
 
   const onKind = (kind: EventKind) => {
     if (kind === "event") return set({ kind, goalId: null });

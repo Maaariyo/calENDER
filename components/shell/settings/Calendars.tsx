@@ -2,7 +2,7 @@
 
 import { Check, ChevronDown, CircleAlert, FileUp, Link2, LoaderCircle, RefreshCw, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Sheet } from "@/components/Sheet";
 import { Button, Card, Field, IconButton, Input } from "@/components/ui";
 import { fmtDate, relative, ymd } from "@/lib/dates";
@@ -117,6 +117,11 @@ function AddByLink({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [color, setColor] = useState(() => pickColor(data.sources.map((s) => s.color)));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const usedColors = data.sources.map((s) => s.color).join(",");
+  // Each time the sheet opens, start from a colour none of my calendars uses yet.
+  useEffect(() => {
+    if (open) setColor(pickColor(usedColors ? usedColors.split(",") : []));
+  }, [open, usedColors]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();

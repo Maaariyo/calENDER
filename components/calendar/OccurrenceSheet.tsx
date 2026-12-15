@@ -48,7 +48,7 @@ function Details({ occ, data, todayStr, settings, onClose }: { occ: Occurrence; 
     return (
       <div className="space-y-4 px-5 pb-6">
         <div className="flex items-center gap-3">
-          {member ? <Avatar member={member} size={44} /> : <Dot color={occ.color} className="h-11 w-11" />}
+          {member ? <Avatar member={member} size={44} /> : <span aria-hidden className="h-11 w-11 shrink-0 rounded-full" style={{ background: occ.color }} />}
           <div className="min-w-0">
             <div className="truncate text-lg font-extrabold">{member?.display_name ?? "Someone"}</div>
             <div className="text-sm text-muted">{hidden ? "Busy" : occ.title}</div>

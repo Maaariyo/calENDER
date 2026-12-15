@@ -117,7 +117,7 @@ export function QuickAdd({ groupId, autoFocus }: { groupId?: string | null; auto
           maxLength={MAX_TEXT}
           autoFocus={autoFocus}
           autoComplete="off"
-          enterKeyHint="done"
+          enterKeyHint="go"
           aria-describedby={chipsId}
           placeholder="Try: Dinner Fri 7pm at Toit with Asha"
           onChange={(e) => {

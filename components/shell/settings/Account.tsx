@@ -22,8 +22,9 @@ export function FeedSection() {
     setBusy(true);
     try {
       const link = await repo.calendarFeed(reset);
+      if (!link) toast("The calendar feed isn't available here.", "error");
+      else if (reset) toast("New link made. The old one no longer works.");
       setUrl(link);
-      if (reset) toast("New link made. The old one no longer works.");
     } catch (e) {
       toast(message(e), "error");
     }

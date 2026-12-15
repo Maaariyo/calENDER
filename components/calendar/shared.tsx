@@ -1,7 +1,7 @@
 "use client";
 
 import type { CSSProperties } from "react";
-import { addDays, fmtDate, fmtRange, fmtTime, MONTHS, pad, parseYmd, ymd } from "@/lib/dates";
+import { fmtDate, fmtRange, fmtTime, MONTHS, pad, parseYmd, ymd } from "@/lib/dates";
 import { attendeesOf, groupById, memberById } from "@/lib/people";
 import { DEFAULT_SETTINGS, type Data, type Occurrence, type Settings } from "@/lib/types";
 import { cx } from "@/components/ui";
@@ -123,5 +123,28 @@ export function hourLabel(h: number, f: Settings["time_format"]): string {
   return `${h % 12 === 0 ? 12 : h % 12} ${suffix}`;
 }
 
-/** Next day as "YYYY-MM-DD" (re-exported for the views). */
-export const nextDay = (d: string) => addDays(d, 1);
+/**
+ * Under "All groups", someone who shares two of my groups would show the same busy time once per group. Keep one
+ * block per person and time, preferring the one that shows a title.
+ */
+export function dedupeBusy(occ: Occurrence[], data: Data): Occurrence[] {
+  const userOf = new Map(data.members.map((m) => [m.id, m.user_id]));
+  const kept = new Map<string, number>();
+  const out: Occurrence[] = [];
+  for (const o of occ) {
+    const user = o.source === "busy" && o.busy ? userOf.get(o.busy.member_id) : null;
+    if (!user || !o.busy) {
+      out.push(o);
+      continue;
+    }
+    const k = `${user}|${o.busy.all_day}|${o.busy.start_at}|${o.busy.end_at}`;
+    const at = kept.get(k);
+    if (at === undefined) {
+      kept.set(k, out.length);
+      out.push(o);
+    } else if (out[at].busy?.title === null && o.busy.title !== null) {
+      out[at] = o;
+    }
+  }
+  return out;
+}

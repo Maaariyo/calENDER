@@ -50,10 +50,14 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   // Only this site's own files. Data (Supabase) is never cached here; the app keeps its own copy.
   if (req.method !== "GET" || url.origin !== self.location.origin) return;
+  // The router's page payloads carry a changing "_rsc" parameter: store them without it so the cache stays small
+  // and an offline visit still finds them.
+  const key = new URL(req.url);
+  key.searchParams.delete("_rsc");
   const save = (res) => {
     if (res.ok && res.type === "basic") {
       const copy = res.clone();
-      caches.open(CACHE).then((c) => c.put(req, copy));
+      caches.open(CACHE).then((c) => c.put(key.href, copy));
     }
     return res;
   };
@@ -74,7 +78,7 @@ self.addEventListener("fetch", (event) => {
         }
         return save(res);
       })
-      .catch(async () => (await cachedPage(url)) || (req.mode === "navigate" && (await caches.match("/"))) || Response.error()),
+      .catch(async () => (await caches.match(key.href)) || (await cachedPage(url)) || (req.mode === "navigate" && (await caches.match("/"))) || Response.error()),
   );
 });
 
