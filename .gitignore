@@ -1,0 +1,14 @@
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+.env
+.env.local
+.env.*.local
+android/
+ios/
+e2e/.shots/
+e2e/.build/
+.DS_Store
+supabase/.temp/

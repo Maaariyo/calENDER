@@ -1,0 +1,99 @@
+@import "tailwindcss";
+
+/*
+ * Groupy is dark AMOLED only: true black (#000) background so OLED pixels switch off, near-black
+ * raised surfaces, and text colours that keep at least 4.5:1 contrast on every surface.
+ */
+@theme {
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --color-paper: #000000; /* page background: pure black */
+  --color-card: #0a0a0c; /* cards, sheets, bars */
+  --color-raised: #141418; /* inputs, hovered rows, chips */
+  --color-line: #232329; /* hairlines and borders */
+  --color-ink: #f4f4f5; /* main text: 19:1 on black */
+  --color-muted: #a1a1aa; /* secondary text: 8:1 on black, 7.5:1 on card */
+  --color-faint: #71717a; /* tertiary text only on black for decoration, never for required info */
+  --color-accent: #a78bfa; /* brand violet: 7.5:1 on black */
+  --color-accent-strong: #8b5cf6;
+  --color-on-accent: #0a0a0c;
+  --color-on-ink: #000000;
+  --color-danger: #f87171;
+  --color-warn: #fbbf24;
+  --color-ok: #4ade80;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: #000;
+  color: var(--color-ink);
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  font-family: var(--font-sans);
+  overscroll-behavior-y: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--color-accent) 35%, transparent);
+}
+
+/* Native date/time pickers follow the dark scheme; make the picker icon visible on black. */
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="time"]::-webkit-calendar-picker-indicator,
+input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+  filter: invert(0.85);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+/* Busy blocks from someone's connected calendar: diagonal stripes in their colour. */
+.busy-stripes {
+  background-image: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--busy, #a1a1aa) 28%, transparent) 0 6px,
+    color-mix(in srgb, var(--busy, #a1a1aa) 10%, transparent) 6px 12px
+  );
+}
+
+@keyframes g-sheet-up {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes g-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.animate-sheet {
+  animation: g-sheet-up 0.22s ease-out;
+}
+.animate-fade {
+  animation: g-fade 0.18s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-sheet,
+  .animate-fade {
+    animation: none;
+  }
+}
