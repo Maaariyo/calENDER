@@ -118,8 +118,9 @@ export function buildDemoState(todayYmd: string): DemoState {
   const workday = (d: string) => (dow(d) === 6 ? addDays(d, 2) : dow(d) === 0 ? addDays(d, 1) : d);
   /** Same month and day some years earlier; 29 Feb becomes 28 Feb in a year without it. */
   const yearsBefore = (d: string, years: number) => {
-    const c = `${String(Number(d.slice(0, 4)) - years).padStart(4, "0")}-${d.slice(5)}`;
-    return isYmd(c) ? c : `${c.slice(0, 4)}-02-28`;
+    const year = String(Number(d.slice(0, 4)) - years).padStart(4, "0");
+    const c = `${year}-${d.slice(5)}`;
+    return isYmd(c) ? c : `${year}-02-28`;
   };
   const iso = (d: string, hhmm: string) => at(d, hhmm).toISOString();
   const timed = (d: string, from: string, to: string, endDay = d): When => ({ all_day: false, start_at: iso(d, from), end_at: iso(endDay, to) });

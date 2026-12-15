@@ -1,0 +1,9 @@
+# Netlify: builds the static site and publishes out/. Security headers come from public/_headers,
+# which the build copies into out/. Set NEXT_PUBLIC_* variables under Site configuration ->
+# Environment variables (leave the Supabase ones empty for demo mode). See docs/HOSTING.md.
+[build]
+  command = "npm run build"
+  publish = "out"
+
+[build.environment]
+  NODE_VERSION = "22"
