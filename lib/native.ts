@@ -324,7 +324,8 @@ export async function scheduleLocalNotifications(list: PlannedNotification[]): P
 // ---------------------------------------------------------------------------------------------------------------
 // Sharing, files, links
 
-async function copyText(text: string): Promise<void> {
+/** Copies text to the clipboard (with a fallback for older webviews). Throws a plain-words error when it can't. */
+export async function copyToClipboard(text: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
     return;
@@ -363,7 +364,7 @@ export async function shareLink(title: string, text: string, url: string): Promi
       // NotAllowedError / unsupported data: copy instead
     }
   }
-  await copyText(url || text);
+  await copyToClipboard(url || text);
   return "copied";
 }
 
