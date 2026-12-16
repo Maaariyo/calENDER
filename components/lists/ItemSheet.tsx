@@ -1,5 +1,6 @@
 "use client";
 
+import { useSeenRow } from "@/components/useSeenRow";
 import { useId, useState, type FormEvent } from "react";
 import { Avatar } from "@/components/Avatars";
 import { Sheet } from "@/components/Sheet";
@@ -14,7 +15,7 @@ export function ItemSheet({ item, list, today, onClose }: { item: ListItem; list
   const { data, run, toast, now } = useData();
   const formId = useId();
   // The row as it was when the sheet opened: a save is refused if someone changed it since.
-  const [seen] = useState(item);
+  const { seen, markStale } = useSeenRow(item, data.items);
   const [text, setText] = useState(item.text);
   const [qty, setQty] = useState(item.qty);
   const [assignee, setAssignee] = useState<string | null>(item.assignee);
@@ -42,6 +43,7 @@ export function ItemSheet({ item, list, today, onClose }: { item: ListItem; list
     if (Object.keys(patch).length === 0) return onClose();
     setBusy(true);
     const ok = await run((r) => r.update("list_items", seen, patch), "Saved");
+      if (!ok) markStale();
     setBusy(false);
     if (ok) onClose();
   };

@@ -12,8 +12,8 @@ import { platform } from "@/lib/native";
 import { useData } from "@/lib/store";
 import { DEFAULT_SETTINGS, type Settings } from "@/lib/types";
 
-/** Shown in About. package.json isn't importable at runtime in every build, so it lives here (keep in step). */
-const APP_VERSION = "0.1.0";
+/** Shown in About. Release builds pass the tag's version (release.yml); local builds fall back to package.json's. */
+const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || "0.1.0";
 const MAX_REMINDERS = 5;
 const EMOJI_PICKS = ["😀", "😎", "🌸", "🌙", "🔥", "🎧", "⚽", "🍕", "🐶", "🌈", "✨", "🎮"];
 
@@ -67,15 +67,15 @@ export default function SettingsPage() {
   const save = async () => {
     if (problems.length) return;
     setSaving(true);
-    await run(
-      (r) =>
-        r.saveProfile({
-          display_name: form.display_name.trim().slice(0, 40),
-          emoji: form.emoji.trim().slice(0, 8),
-          settings: { ...s, default_reminders: [...s.default_reminders].sort((a, b) => a - b).slice(0, MAX_REMINDERS) },
-        }),
-      "Settings saved",
-    );
+    // Save the cleaned-up values and show them, so the form matches what was saved and the save bar clears.
+    const clean: ProfileForm = {
+      ...form,
+      display_name: form.display_name.trim().slice(0, 40),
+      emoji: form.emoji.trim().slice(0, 8),
+      settings: { ...s, default_reminders: [...s.default_reminders].sort((a, b) => a - b).slice(0, MAX_REMINDERS) },
+    };
+    const ok = await run((r) => r.saveProfile({ display_name: clean.display_name, emoji: clean.emoji, settings: clean.settings }), "Settings saved");
+    if (ok) setForm(clean);
     setSaving(false);
   };
 

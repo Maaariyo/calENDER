@@ -321,6 +321,8 @@ jobs:
 
           ![Groupy on a phone: Home, week view with busy lanes, Find a time, and a group](https://raw.githubusercontent.com/@REPO@/@FULLSHA@/docs/screens/hero.png)
 
+          <img src="https://raw.githubusercontent.com/@REPO@/@FULLSHA@/docs/screens/calendar.png" alt="Month view" width="190"> <img src="https://raw.githubusercontent.com/@REPO@/@FULLSHA@/docs/screens/event.png" alt="An event" width="190"> <img src="https://raw.githubusercontent.com/@REPO@/@FULLSHA@/docs/screens/lists.png" alt="Shared chores list" width="190"> <img src="https://raw.githubusercontent.com/@REPO@/@FULLSHA@/docs/screens/together.png" alt="Hangout goals" width="190">
+
           @MODE@
 
           ### Android: Groupy-@VERSION@.apk

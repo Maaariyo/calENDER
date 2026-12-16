@@ -1,5 +1,6 @@
 "use client";
 
+import { useSeenRow } from "@/components/useSeenRow";
 import { useId, useState, type FormEvent } from "react";
 import { Avatar } from "@/components/Avatars";
 import { defaultGroupId, LIMITS, newId } from "@/components/lists/shared";
@@ -40,7 +41,7 @@ export function MilestoneSheet({ milestone, onClose }: { milestone?: Milestone; 
   const { data, scope, run, now } = useData();
   const formId = useId();
   // The row as it was when the sheet opened: a save is refused if someone changed it since.
-  const [seen] = useState(milestone);
+  const { seen, markStale } = useSeenRow(milestone, data.milestones);
   const [groupId, setGroupId] = useState(() => milestone?.group_id ?? defaultGroupId(data, scope));
   const [kind, setKind] = useState<MilestoneKind>(milestone?.kind ?? "birthday");
   const [memberId, setMemberId] = useState<string | null>(milestone?.member_id ?? null);
@@ -93,6 +94,7 @@ export function MilestoneSheet({ milestone, onClose }: { milestone?: Milestone; 
       if (Object.keys(patch).length === 0) return onClose();
       setBusy(true);
       const ok = await run((r) => r.update("milestones", seen, patch), "Milestone saved");
+      if (!ok) markStale();
       setBusy(false);
       if (ok) onClose();
       return;

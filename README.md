@@ -1,5 +1,9 @@
 # Groupy
 
+![Groupy on a phone: Home, the week view with busy lanes and free-together time, Find a time, and a group](docs/screens/hero.png)
+
+**Download:** Android APK and iPhone IPA on the [Releases page](https://github.com/Maaariyo/calENDER/releases/latest) (install steps in [`docs/RELEASE.md`](docs/RELEASE.md)).
+
 **One calendar for your people.** Couples, flatmates, families and friend groups of **2 to 6 people**, in as many groups as you like (up to 20). See who's free, plan together, keep shared lists, never miss a birthday. Dark AMOLED design (true black, easy on OLED batteries).
 
 One codebase gives you three apps:
@@ -19,11 +23,15 @@ It runs in two modes:
 
 ## Screenshots
 
-Screenshots live in [`docs/screens/`](docs/screens/).
+All taken from the demo build on a phone (390 × 844). Regenerate with `npm run build && node e2e/release-shots.mjs`.
 
-| Home | Calendar | Group | Together |
+| Home | Calendar (month) | Week: busy lanes | Event |
 | --- | --- | --- | --- |
-| <img src="docs/screens/home.png" alt="Home: next up, today's agenda, milestones and goals" width="200"> | <img src="docs/screens/calendar.png" alt="Calendar month view with group events and striped busy times" width="200"> | <img src="docs/screens/group.png" alt="A group of members with share modes and the invite link" width="200"> | <img src="docs/screens/together.png" alt="Together: hangout goals with progress rings" width="200"> |
+| <img src="docs/screens/home.png" alt="Home: next up, today's agenda, milestones and goals" width="200"> | <img src="docs/screens/calendar.png" alt="Calendar month view for one group" width="200"> | <img src="docs/screens/week.png" alt="Week view for a couple: the partner's busy time as a thin striped lane, and green 'free together' time" width="200"> | <img src="docs/screens/event.png" alt="An event opened in the event sheet" width="200"> |
+
+| Find a time | Group | Lists | Together |
+| --- | --- | --- | --- |
+| <img src="docs/screens/find.png" alt="Find a time: the best time card and more times as chips" width="200"> | <img src="docs/screens/group.png" alt="A group with members, share modes and the invite link" width="200"> | <img src="docs/screens/lists.png" alt="A shared chores list with assignees and due dates" width="200"> | <img src="docs/screens/together.png" alt="Hangout goals with progress rings" width="200"> |
 
 ## What it does
 

@@ -1,5 +1,5 @@
 // Notification buttons, decided from the reminder's key (lib/reminders.ts planNotifications):
-//   ev:<event id>:<date>:<minutes>   event reminder      -> Snooze 10 min, Snooze 1 h
+//   ev:<event id>:<date>:<minutes>@<HH:MM> event reminder      -> Snooze 10 min, Snooze 1 h
 //   li:<item id>:<due date>          list item due       -> Mark done, Remind me in 1 h
 //   ms:..., digest:..., test:...     no buttons
 // Only planned reminders get buttons, so a snoozed reminder cannot be snoozed again (no snowballing).

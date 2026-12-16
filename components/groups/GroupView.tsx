@@ -240,6 +240,7 @@ function NotFound() {
         <EmptyState
           icon={<Users aria-hidden />}
           title="This group isn't available"
+          asPageTitle
           body="It may have been deleted, you may have left it, or the link is wrong."
           action={
             <Link href="/groups/" className={buttonClass("secondary")}>

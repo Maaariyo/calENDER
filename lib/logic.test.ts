@@ -396,26 +396,26 @@ test("reminders: events I take part in, at the right times, with the right text"
   assert.deepEqual(
     list.map((n) => [n.key, n.fire_at]),
     [
-      ["ev:dinner:2026-12-16:1440", iso(2026, 12, 15, 19)],
-      ["ev:gym:2026-12-16:10", iso(2026, 12, 16, 6, 50)],
-      ["ev:rent:2026-12-17:1440", iso(2026, 12, 16, 9)],
-      ["ev:dinner:2026-12-16:30", iso(2026, 12, 16, 18, 30)],
-      ["ev:gym:2026-12-17:10", iso(2026, 12, 17, 6, 50)],
-      ["ev:rent:2026-12-17:0", iso(2026, 12, 17, 9)],
+      ["ev:dinner:2026-12-16:1440@19:00", iso(2026, 12, 15, 19)],
+      ["ev:gym:2026-12-16:10@07:00", iso(2026, 12, 16, 6, 50)],
+      ["ev:rent:2026-12-17:1440@09:00", iso(2026, 12, 16, 9)],
+      ["ev:dinner:2026-12-16:30@19:00", iso(2026, 12, 16, 18, 30)],
+      ["ev:gym:2026-12-17:10@07:00", iso(2026, 12, 17, 6, 50)],
+      ["ev:rent:2026-12-17:0@09:00", iso(2026, 12, 17, 9)],
     ],
     "not: others' events, reminders already past, duplicates",
   );
-  const dinner = list.find((n) => n.key === "ev:dinner:2026-12-16:30")!;
+  const dinner = list.find((n) => n.key === "ev:dinner:2026-12-16:30@19:00")!;
   assert.equal(dinner.title, "House dinner");
   assert.equal(dinner.body, "7–9 pm · Flat 4B");
   assert.equal(dinner.url, "/calendar/?date=2026-12-16");
-  assert.equal(list.find((n) => n.key === "ev:dinner:2026-12-16:1440")!.body, "Wed 16 Dec, 7–9 pm · Flat 4B", "a reminder on an earlier day names the day");
-  assert.equal(list.find((n) => n.key === "ev:gym:2026-12-16:10")!.body, "7–8 am · Just me");
-  assert.equal(list.find((n) => n.key === "ev:rent:2026-12-17:1440")!.body, "Thu 17 Dec, All day · Flat 4B");
-  assert.equal(list.find((n) => n.key === "ev:rent:2026-12-17:0")!.body, "All day · Flat 4B");
+  assert.equal(list.find((n) => n.key === "ev:dinner:2026-12-16:1440@19:00")!.body, "Wed 16 Dec, 7–9 pm · Flat 4B", "a reminder on an earlier day names the day");
+  assert.equal(list.find((n) => n.key === "ev:gym:2026-12-16:10@07:00")!.body, "7–8 am · Just me");
+  assert.equal(list.find((n) => n.key === "ev:rent:2026-12-17:1440@09:00")!.body, "Thu 17 Dec, All day · Flat 4B");
+  assert.equal(list.find((n) => n.key === "ev:rent:2026-12-17:0@09:00")!.body, "All day · Flat 4B");
   assert.ok(list.every((n) => new Date(n.fire_at).getTime() > NOW.getTime()));
   const twentyFour = planNotifications({ ...d, me: { ...d.me, profile: { ...d.me.profile, settings: { ...d.me.profile.settings, time_format: "24h" } } } }, NOW);
-  assert.equal(twentyFour.find((n) => n.key === "ev:dinner:2026-12-16:30")!.body, "19:00 – 21:00 · Flat 4B");
+  assert.equal(twentyFour.find((n) => n.key === "ev:dinner:2026-12-16:30@19:00")!.body, "19:00 – 21:00 · Flat 4B");
 });
 
 test("reminders: milestones, items due, weekly digest, sorting and the cap", () => {

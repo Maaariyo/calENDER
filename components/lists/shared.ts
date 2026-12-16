@@ -17,15 +17,7 @@ export const DEFAULT_LIST_EMOJI: Record<ListKind, string> = { todo: "📝", groc
 /** Database limits (supabase/schema.sql), checked in the UI too so people see why before saving. */
 export const LIMITS = { listsPerGroup: 50, itemsPerList: 500, goalsPerGroup: 20, milestonesPerGroup: 100 } as const;
 
-/** A new row id. crypto.randomUUID needs a secure context; fall back to a v4 UUID from getRandomValues. */
-export function newId(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
-  const b = crypto.getRandomValues(new Uint8Array(16));
-  b[6] = (b[6] & 0x0f) | 0x40;
-  b[8] = (b[8] & 0x3f) | 0x80;
-  const h = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
-}
+export { newId } from "@/lib/id";
 
 /**
  * Deletes several rows. Hosted mode sends each delete as its own request, so they go in small parallel batches;

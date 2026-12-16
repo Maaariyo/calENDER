@@ -1,5 +1,6 @@
 "use client";
 
+import { useSeenRow } from "@/components/useSeenRow";
 import { Minus, Plus } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 import { EmojiPicker, GOAL_EMOJIS } from "@/components/lists/EmojiPicker";
@@ -17,7 +18,7 @@ export function GoalSheet({ goal, onClose }: { goal?: Goal; onClose: () => void 
   const { data, scope, run } = useData();
   const formId = useId();
   // The row as it was when the sheet opened: a save is refused if someone changed it since.
-  const [seen] = useState(goal);
+  const { seen, markStale } = useSeenRow(goal, data.goals);
   const [groupId, setGroupId] = useState(() => goal?.group_id ?? defaultGroupId(data, scope));
   const [title, setTitle] = useState(goal?.title ?? "");
   const [emoji, setEmoji] = useState(goal?.emoji ?? GOAL_EMOJIS[0].e);
@@ -52,6 +53,7 @@ export function GoalSheet({ goal, onClose }: { goal?: Goal; onClose: () => void 
       if (Object.keys(patch).length === 0) return onClose();
       setBusy(true);
       const ok = await run((r) => r.update("goals", seen, patch), "Goal saved");
+      if (!ok) markStale();
       setBusy(false);
       if (ok) onClose();
       return;

@@ -1,5 +1,6 @@
 "use client";
 
+import { newId } from "@/lib/id";
 import { AlertTriangle, Bell, CalendarPlus, Clock, Lock, MapPin, Pencil, Repeat as RepeatIcon, StickyNote, Target, Trash2, UserRound, Users } from "lucide-react";
 import { Fragment, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { buildIcs } from "@/lib/ics";
@@ -674,7 +675,7 @@ function EventForm({
       (r) =>
         base
           ? r.update("events", base, fields.repeat === "none" && base.skip_dates.length > 0 ? { ...fields, skip_dates: [] } : fields)
-          : r.insert("events", { id: crypto.randomUUID(), created_by: data.me.user_id, skip_dates: [], ...fields }),
+          : r.insert("events", { id: newId(), created_by: data.me.user_id, skip_dates: [], ...fields }),
       base ? "Event saved" : "Event added",
     );
     onBusy(false);

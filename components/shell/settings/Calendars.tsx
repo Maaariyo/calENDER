@@ -40,12 +40,8 @@ function SourceRow({ s, events }: { s: CalendarSource; events: number }) {
 
   const remove = () => {
     if (!confirm(`Remove "${s.name}" from Groupy? Its events disappear here and from your groups. The calendar itself isn't changed.`)) return;
-    const own = data.external.filter((x) => x.source_id === s.id).map((x) => x.id);
-    void run(async (r) => {
-      // The hosted database removes a calendar's events with it (on delete cascade); this device's demo copy is tidied here.
-      if (r.mode === "demo") for (const id of own) await r.remove("external_events", id);
-      await r.remove("calendar_sources", s.id);
-    }, "Calendar removed");
+    // Both repos remove a calendar's events with it (the database by on delete cascade, the demo repo itself).
+    void run((r) => r.remove("calendar_sources", s.id), "Calendar removed");
   };
 
   const sync = async () => {

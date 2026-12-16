@@ -32,6 +32,7 @@ export function ListDetail({ id }: { id: string }) {
         <EmptyState
           icon={<ListTodo />}
           title="This list isn't here"
+          asPageTitle
           body="It may have been deleted, or it belongs to a group you're no longer in."
           action={
             <Link href="/lists/" className={buttonClass("secondary")}>

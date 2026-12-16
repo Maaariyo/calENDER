@@ -1,7 +1,7 @@
 // Plans the reminders this device/account should get. Pure; the store sends the list to the server (web push)
 // or schedules it on the phone (native apps).
 import type { Data, PlannedNotification } from "./types.ts";
-import { addDays, at, dow, fmtDate, fmtRange, isYmd, ymd } from "./dates.ts";
+import { addDays, at, dow, fmtDate, fmtRange, isYmd, ymd, hm } from "./dates.ts";
 import { milestoneDates, milestoneLabel } from "./milestones.ts";
 import { groupById, isMine, myMember } from "./people.ts";
 import { instances } from "./recur.ts";
@@ -21,7 +21,8 @@ function validMinutes(list: unknown, max: number): number[] {
 
 /**
  * Notifications for the next `days` days after `now` (fire_at > now), soonest first, at most `max`:
- * - each reminder of each event instance I take part in (people.isMine); key `ev:${id}:${date}:${minutes}`,
+ * - each reminder of each event instance I take part in (people.isMine); key `ev:${id}:${date}:${minutes}@${HH:MM start}`
+ *   (the start is in the key so an event moved later the same day gets a new reminder even after the old one was sent),
  *   title = event title, body = "<time range> · <group name or 'Just me'>", url = "/calendar/?date=<date>".
  *   All-day events count back from 09:00 on the first day.
  * - each remind_days of each milestone in my groups at 09:00 local; key `ms:${id}:${date}:${days}`.
@@ -57,7 +58,7 @@ export function planNotifications(data: Data, now: Date, days = 30, max = 2000):
         const t = base - m * MIN_MS;
         const sameDay = ymd(new Date(t)) === inst.date;
         const when = sameDay ? range : `${fmtDate(inst.date)}, ${range}`;
-        add(`ev:${e.id}:${inst.date}:${m}`, t, e.title, `${when} · ${groupName(e.group_id)}`, `/calendar/?date=${inst.date}`);
+        add(`ev:${e.id}:${inst.date}:${m}@${hm(new Date(base))}`, t, e.title, `${when} · ${groupName(e.group_id)}`, `/calendar/?date=${inst.date}`);
       }
     }
   }

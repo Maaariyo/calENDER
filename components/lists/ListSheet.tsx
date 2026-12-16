@@ -1,5 +1,6 @@
 "use client";
 
+import { useSeenRow } from "@/components/useSeenRow";
 import { useId, useState, type FormEvent } from "react";
 import { Sheet } from "@/components/Sheet";
 import { Button, Chip, Field, Input, Select } from "@/components/ui";
@@ -7,7 +8,7 @@ import { groupById } from "@/lib/people";
 import { useData } from "@/lib/store";
 import type { List, ListKind } from "@/lib/types";
 import { EmojiPicker, LIST_EMOJIS } from "./EmojiPicker";
-import { DEFAULT_LIST_EMOJI, defaultGroupId, kindLabel, LIMITS, LIST_KINDS, newId, plural, removeRows } from "./shared";
+import { DEFAULT_LIST_EMOJI, defaultGroupId, kindLabel, LIMITS, LIST_KINDS, newId, plural } from "./shared";
 
 /**
  * New list (group, name, emoji, kind) or the list menu for an existing one (rename, change emoji, delete).
@@ -17,7 +18,7 @@ export function ListSheet({ list, onClose, onCreated, onDeleted }: { list?: List
   const { data, scope, run } = useData();
   const formId = useId();
   // The row as it was when the sheet opened: a save is refused if someone changed it since.
-  const [seen] = useState(list);
+  const { seen, markStale } = useSeenRow(list, data.lists);
   const [groupId, setGroupId] = useState(() => list?.group_id ?? defaultGroupId(data, scope));
   const [name, setName] = useState(list?.name ?? "");
   const [kind, setKind] = useState<ListKind>(list?.kind ?? "todo");
@@ -46,6 +47,7 @@ export function ListSheet({ list, onClose, onCreated, onDeleted }: { list?: List
       if (emoji !== seen.emoji) patch.emoji = emoji;
       if (Object.keys(patch).length === 0) return onClose();
       const ok = await run((r) => r.update("lists", seen, patch), "List saved");
+      if (!ok) markStale();
       setBusy(false);
       if (ok) onClose();
       return;
@@ -68,8 +70,7 @@ export function ListSheet({ list, onClose, onCreated, onDeleted }: { list?: List
     if (!confirm(`Delete "${seen.name}"${what}${where}? This cannot be undone.`)) return;
     setBusy(true);
     const ok = await run(async (r) => {
-      // The hosted database removes a list's items with it (on delete cascade); the demo repo is told item by item.
-      if (r.mode !== "supabase") await removeRows(r, "list_items", itemIds);
+      // Both repos remove a list's items with it (the database by on delete cascade, the demo repo itself).
       await r.remove("lists", seen.id);
     }, "List deleted");
     setBusy(false);

@@ -179,10 +179,15 @@ export function FindResults({ slots, onPlan, ...ctx }: SlotContext & { slots: Fr
                           )}
                         >
                           {w.everyone && <Check size={14} aria-hidden className="text-ok" />}
-                          {rangeOf(s, ctx.tf)}
-                          {!w.everyone && (
-                            <span aria-hidden className="text-xs font-extrabold text-warn">
-                              {w.free}/{w.total}
+                          {w.everyone ? (
+                            rangeOf(s, ctx.tf)
+                          ) : (
+                            // Partial: say who is busy on the chip itself (SPEC: "5 of 6 free · Dev busy"), not only in a tooltip.
+                            <span aria-hidden className="flex flex-col items-start leading-tight">
+                              <span>
+                                {rangeOf(s, ctx.tf)} <span className="text-xs font-extrabold text-warn">{w.free}/{w.total}</span>
+                              </span>
+                              <span className="max-w-40 truncate text-xs font-semibold text-muted">{w.busy}</span>
                             </span>
                           )}
                         </button>

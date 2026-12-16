@@ -1,5 +1,6 @@
-// An invite link opened while signed out: the token waits in sessionStorage through sign-in / sign-up, then the
-// invite reopens (SPEC: Groups). Joining always needs the person's own tap on "Join".
+// An invite link opened while signed out: the token waits in localStorage through sign-in / sign-up, then the
+// invite reopens (SPEC: Groups). localStorage (not sessionStorage) because the email-confirmation link opens a NEW
+// tab; the token expires after a day. Joining always needs the person's own tap on "Join".
 
 export const JOIN_KEY = "groupy.join";
 
@@ -9,9 +10,11 @@ export function cleanToken(raw: string | null | undefined): string | null {
   return t && t.length <= 200 && /^[A-Za-z0-9_-]+$/.test(t) ? t : null;
 }
 
+const MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
 export function savePendingJoin(token: string) {
   try {
-    sessionStorage.setItem(JOIN_KEY, token);
+    localStorage.setItem(JOIN_KEY, JSON.stringify({ token, at: Date.now() }));
   } catch {
     /* storage blocked: the link still works if opened again after signing in */
   }
@@ -19,7 +22,14 @@ export function savePendingJoin(token: string) {
 
 export function readPendingJoin(): string | null {
   try {
-    return cleanToken(sessionStorage.getItem(JOIN_KEY));
+    const raw = localStorage.getItem(JOIN_KEY);
+    if (!raw) return null;
+    const saved = JSON.parse(raw) as { token?: string; at?: number };
+    if (typeof saved.at !== "number" || Date.now() - saved.at > MAX_AGE_MS) {
+      localStorage.removeItem(JOIN_KEY);
+      return null;
+    }
+    return cleanToken(saved.token);
   } catch {
     return null;
   }
@@ -27,7 +37,8 @@ export function readPendingJoin(): string | null {
 
 export function clearPendingJoin() {
   try {
-    sessionStorage.removeItem(JOIN_KEY);
+    localStorage.removeItem(JOIN_KEY);
+    sessionStorage.removeItem(JOIN_KEY); // tokens saved by earlier versions
   } catch {
     /* nothing kept */
   }

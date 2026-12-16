@@ -2,6 +2,7 @@
 // Group data is shared by its members through RLS; groups and members change only through the database
 // functions, which repeat the app's rules. Rule errors come back as SQLSTATE GY001 with a message to show as is;
 // a stale edit of a member comes back as GY409.
+import { newId } from "../id.ts";
 import {
   createClient,
   FunctionsFetchError,
@@ -190,6 +191,8 @@ export class SupabaseRepo implements Repo {
   private channel: RealtimeChannel | null = null;
   private channelKey = "";
   private watched: { uid: string; groupIds: string[] } | null = null;
+  /** Ids of every shared row in the last load, so a DELETE event (which carries only the id) can be matched. */
+  private knownIds = new Set<string>();
 
   constructor(url: string, key: string) {
     this.url = url.replace(/\/+$/, "");
@@ -287,6 +290,7 @@ export class SupabaseRepo implements Repo {
     this.lastSync = "";
     this.closeChannel();
     this.watched = null;
+    this.knownIds.clear();
     // This device must stop receiving this account's reminders, or the next person to use it would see them.
     try {
       const reg = typeof navigator !== "undefined" ? await navigator.serviceWorker?.getRegistration() : undefined;
@@ -436,6 +440,9 @@ export class SupabaseRepo implements Repo {
         /* storage full or blocked: the offline copy is a convenience */
       }
       this.watched = { uid, groupIds: data.groups.map((g) => g.id) };
+      this.knownIds = new Set(
+        [data.groups, data.members, data.events, data.lists, data.items, data.goals, data.milestones].flatMap((rows) => rows.map((r) => r.id)),
+      );
       this.ensureChannel();
       return data;
     } catch (e) {
@@ -525,6 +532,16 @@ export class SupabaseRepo implements Repo {
     // Joining or leaving a group, and "Just me" events, from my other devices.
     channel.on("postgres_changes", { event: "*", schema: "public", table: "group_members", filter: `user_id=eq.${uid}` }, notify);
     channel.on("postgres_changes", { event: "*", schema: "public", table: "events", filter: `created_by=eq.${uid}` }, notify);
+    // Realtime can't filter DELETE events (with RLS they carry only the primary key), so the filtered listeners
+    // above never hear about rows other members delete. Listen to deletes unfiltered and reload only when the
+    // deleted id is one this account had loaded.
+    const onDelete = (payload: { old?: { id?: unknown } }) => {
+      const id = payload.old?.id;
+      if (typeof id === "string" && this.knownIds.has(id)) notify();
+    };
+    for (const table of ["groups", ...LIVE_TABLES]) {
+      channel.on("postgres_changes", { event: "DELETE", schema: "public", table }, onDelete);
+    }
     channel.subscribe();
     this.channel = channel;
     this.channelKey = key;
@@ -642,7 +659,7 @@ export class SupabaseRepo implements Repo {
 
   async addCalendarUrl(name: string, url: string, color: string): Promise<void> {
     const user_id = await this.userId();
-    const id = crypto.randomUUID();
+    const id = newId();
     const row = {
       id,
       user_id,
@@ -720,7 +737,7 @@ export class SupabaseRepo implements Repo {
     const occurrences = parseIcs(icsText, from, to, room).filter((o) => spanOk(o.all_day, o.start_at, o.end_at));
     if (!occurrences.length) throw new RuleError("No events found in this file from the last 30 days or the next 6 months.");
 
-    const source_id = crypto.randomUUID();
+    const source_id = newId();
     check(
       await this.sb.from("calendar_sources").insert({
         id: source_id,
@@ -735,7 +752,7 @@ export class SupabaseRepo implements Repo {
       }),
     );
     const rows = occurrences.map((o) => ({
-      id: crypto.randomUUID(),
+      id: newId(),
       user_id,
       source_id,
       uid: clip(o.uid ?? "", 500),

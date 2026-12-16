@@ -338,7 +338,7 @@ export function CalendarScreen() {
             aria-pressed={current === v.id}
             onClick={() => go({ view: v.id })}
             className={cx(
-              "min-h-10 rounded-lg px-3 text-sm font-bold transition-colors focus-visible:outline-2 focus-visible:outline-accent md:min-w-20",
+              "min-h-11 rounded-lg px-3 text-sm font-bold transition-colors focus-visible:outline-2 focus-visible:outline-accent md:min-w-20",
               current === v.id ? "bg-accent text-on-accent" : "text-muted hover:text-ink",
             )}
           >

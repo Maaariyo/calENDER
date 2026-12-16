@@ -107,13 +107,14 @@ export function inviteLink(base: string, token: string): string {
 }
 
 /**
- * sessionStorage key that keeps an invite token while someone signs in or signs up (hosted). Once the signed-in
+ * localStorage key that keeps an invite token while someone signs in or signs up (hosted). Once the signed-in
  * invite sheet has shown, the token has done its job, so these screens clear it.
  */
 export const PENDING_JOIN_KEY = "groupy.join";
 
 export function forgetPendingJoin(): void {
   try {
+    localStorage.removeItem(PENDING_JOIN_KEY);
     sessionStorage.removeItem(PENDING_JOIN_KEY);
   } catch {
     // Storage blocked (private mode): nothing was kept, so nothing to forget.

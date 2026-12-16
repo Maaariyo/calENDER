@@ -123,11 +123,13 @@ export function PageHeader({ title, subtitle, actions }: { title: ReactNode; sub
   );
 }
 
-export function EmptyState({ icon, title, body, action }: { icon: ReactNode; title: string; body: string; action?: ReactNode }) {
+/** `asPageTitle`: the empty state IS the page (e.g. "not found"), so its title becomes the page's one h1. */
+export function EmptyState({ icon, title, body, action, asPageTitle }: { icon: ReactNode; title: string; body: string; action?: ReactNode; asPageTitle?: boolean }) {
+  const Title = asPageTitle ? "h1" : "div";
   return (
     <div className="flex flex-col items-center px-6 py-12 text-center">
       <div className="mb-3 grid h-14 w-14 place-items-center rounded-2xl border border-line bg-card text-muted">{icon}</div>
-      <div className="text-base font-bold">{title}</div>
+      <Title className="text-base font-bold">{title}</Title>
       <p className="mt-1 max-w-xs text-sm text-muted">{body}</p>
       {action && <div className="mt-4">{action}</div>}
     </div>

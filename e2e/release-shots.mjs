@@ -72,6 +72,7 @@ await shot("find");
 
 // Lists: open the Chores list.
 await open("/lists/");
+await pickGroup("Flat 4B");
 await page.getByText("Chores").first().click();
 await page.waitForTimeout(500);
 await shot("lists");

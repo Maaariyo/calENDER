@@ -60,9 +60,13 @@ export default function HomePage() {
   const days = useMemo(() => byDay(occ, today, addDays(today, 7)), [occ, today]);
 
   const nowMs = now.getTime();
+  // A timed event today comes first; otherwise an all-day one covering today or tomorrow (a trip, rent due) beats
+  // a timed event days away; otherwise whichever is next.
+  const byStart = (a: Occurrence, b: Occurrence) => a.start.getTime() - b.start.getTime();
+  const nextTimed = occ.filter((o) => mine(data, o) && !o.all_day && o.end.getTime() > nowMs).sort(byStart)[0];
+  const nextAllDay = occ.filter((o) => mine(data, o) && o.all_day && o.end.getTime() > nowMs).sort(byStart)[0];
   const nextUp =
-    occ.filter((o) => mine(data, o) && !o.all_day && o.end.getTime() > nowMs).sort((a, b) => a.start.getTime() - b.start.getTime())[0] ??
-    occ.find((o) => mine(data, o) && o.all_day && o.end.getTime() > nowMs);
+    nextTimed && ymd(nextTimed.start) <= today ? nextTimed : nextAllDay && nextAllDay.date <= addDays(today, 1) ? nextAllDay : (nextTimed ?? nextAllDay);
 
   const open = (o: Occurrence) => {
     if (o.source === "event" && o.event) setEditor({ kind: "event", event: o.event, date: o.date });

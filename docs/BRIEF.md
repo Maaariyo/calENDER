@@ -6,7 +6,25 @@ Product, market, business model, technology, free hosting stack, release, legal 
 
 ## 0. Status
 
-BUILD_STATUS_PLACEHOLDER
+**Built and verified (16 Dec 2026), release v0.1.0.**
+
+| What | Result |
+| --- | --- |
+| Web app (Next.js static export, PWA) | Production build passes; 9 screens; no console errors on phone or desktop |
+| Logic (recurrence, agenda, find-a-time, quick add, goals, milestones, iCal, reminders) | **145 unit tests pass** (137 in India time + 8 daylight-saving cases in New York time) |
+| Supabase backend (schema, Row Level Security, 12 server functions, 3 Edge Functions) | **19 SQL test sections pass on real PostgreSQL 16**, run twice for idempotency; the real data layer passes **9/9** against PostgREST; **13/13** Edge Function tests |
+| Click-through in a real browser (demo mode) | **11/11 flows pass**: quick add, edit, skip a repeat, delete, multi-day all-day events, groups up to 6 (7th refused), invite link join, lists, goals, milestones, Find a time, settings, .ics import, keyboard and headings |
+| Code review | 11 findings, none high severity; 10 fixed (stale edit sheets, invite lost after email confirmation, live deletes not shown to others, reminders lost when an event moves, iOS 15.0-15.3 ids, and smaller ones) |
+| Android APK | Builds (debug-signed, 5.6 MB, Android 7.0+, targets Android 16) locally and in GitHub Actions |
+| iOS IPA | Built in GitHub Actions on macOS (unsigned; see flag 3) |
+
+**Known limitations in v0.1.0**
+- Built in **demo mode** (no Supabase secrets yet): sample groups, data on the phone only. Connected apps need runbook steps 2-8, then a new tag.
+- **Debug-signed APK**: each build has a different key, so updating means uninstall then install, which loses demo data. Fix: runbook step 9.
+- Live updates (Supabase Realtime) are coded to the documented API but were not tested against a live project.
+- In week and day views, busy lanes name people in the legend above the grid and on tap, not inside the 5-9 px lane.
+- The calendar feed writes repeating events in UTC on the server: correct for India, but an hour off after daylight-saving changes in DST countries.
+
 
 ---
 
