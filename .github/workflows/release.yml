@@ -168,7 +168,17 @@ jobs:
           mkdir -p dist
           out="dist/Groupy-$VERSION.apk"
           outputs=android/app/build/outputs/apk
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+          # Say which signing secrets this run can see (names only), and refuse a half set-up key.
+          set_count=0; report=""
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -n "${!name}" ]; then report="$report $name=set"; set_count=$((set_count + 1)); else report="$report $name=MISSING"; fi
+          done
+          echo "::notice title=Signing secrets::$report"
+          if [ "$set_count" -gt 0 ] && [ "$set_count" -lt 4 ]; then
+            echo "::error title=Signing secrets::Only $set_count of the 4 Android signing secrets are set, so this build would not be signed with your key. Add the missing ones (Settings > Secrets and variables > Actions > Repository secrets)."
+            exit 1
+          fi
+          if [ "$set_count" -eq 4 ]; then
             (cd android && ./gradlew assembleRelease --no-daemon --stacktrace)
             sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
             tools="$(find "$sdk/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"

@@ -44,3 +44,43 @@ jobs:
       - run: node scripts/check-headers.mjs
       # Static export to out/, in demo mode (no Supabase settings here).
       - run: npm run build
+
+  # Reports whether the app-signing secrets are set up (names only, never values), and that the keystore opens
+  # with its password. Runs only for pushes to this repository's main branch, where secrets are available.
+  signing-secrets:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check the Android signing secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          report=""
+          missing=0
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -n "${!name}" ]; then report="$report $name=set"; else report="$report $name=MISSING"; missing=$((missing + 1)); fi
+          done
+          echo "::notice title=Signing secrets::$report"
+          if [ "$missing" -gt 0 ]; then
+            echo "::warning title=Signing secrets::$missing of 4 missing, so release APKs will be debug-signed. Add them under Settings > Secrets and variables > Actions > Repository secrets (not Variables, not Environment, not Dependabot)."
+            exit 0
+          fi
+          ks="$RUNNER_TEMP/check.jks"
+          trap 'rm -f "$ks"' EXIT
+          if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$ks" 2>/dev/null; then
+            echo "::error title=Signing secrets::ANDROID_KEYSTORE_BASE64 is not valid base64 (copy the whole line)."
+            exit 1
+          fi
+          if ! out="$(keytool -list -v -keystore "$ks" -storepass:env ANDROID_KEYSTORE_PASSWORD -alias "$ANDROID_KEY_ALIAS" 2>&1)"; then
+            echo "::error title=Signing secrets::The keystore did not open with ANDROID_KEYSTORE_PASSWORD and alias ANDROID_KEY_ALIAS ($(printf '%s' "$out" | grep -m1 -iE 'error|exception' | tr -d '\n' | cut -c1-120))."
+            exit 1
+          fi
+          fp="$(printf '%s\n' "$out" | grep -m1 'SHA256:' | sed 's/.*SHA256: //')"
+          echo "::notice title=Signing key OK::Keystore opens; alias found; certificate SHA-256 $fp"
