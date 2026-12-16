@@ -20,7 +20,7 @@ Product, market, business model, technology, free hosting stack, release, legal 
 
 **Known limitations in v0.1.0**
 - Built in **demo mode** (no Supabase secrets yet): sample groups, data on the phone only. Connected apps need runbook steps 2-8, then a new tag.
-- **Debug-signed APK**: each build has a different key, so updating means uninstall then install, which loses demo data. Fix: runbook step 9.
+- **Signing**: v0.1.0's APK is debug-signed. From v0.1.1, APKs are signed with Groupy's permanent release key (created 16 Dec 2026, valid to 2054), so later versions install over earlier ones. Anyone on v0.1.0 uninstalls it once. Keep the key backup safe: losing it means no more in-place updates.
 - Live updates (Supabase Realtime) are coded to the documented API but were not tested against a live project.
 - In week and day views, busy lanes name people in the legend above the grid and on tap, not inside the 5-9 px lane.
 - The calendar feed writes repeating events in UTC on the server: correct for India, but an hour off after daylight-saving changes in DST countries.
