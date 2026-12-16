@@ -16,6 +16,9 @@ name: Release apps
 on:
   push:
     tags: ["v*"]
+    # Pushing the "release" branch publishes package.json's version as tag v<version> (the workflow creates the
+    # tag and the release itself). Useful where tags can't be pushed directly.
+    branches: [release]
   workflow_dispatch:
 
 # Build jobs only read the code. The publish job below asks for write access for itself alone.
@@ -55,6 +58,9 @@ jobs:
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then
             tag="$GITHUB_REF_NAME"
             version="${tag#v}"
+          elif [ "$GITHUB_REF" = "refs/heads/release" ]; then
+            version="$(node -p 'require("./package.json").version')"
+            tag="v$version"
           else
             tag="latest"
             version="$(node -p 'require("./package.json").version')"
@@ -278,7 +284,8 @@ jobs:
   release:
     name: Publish on Releases
     needs: [version, android, ios]
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    # Publish whenever the Android build worked; a failed iOS build is noted in the release instead of blocking it.
+    if: ${{ !cancelled() && needs.android.result == 'success' && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/release' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -296,6 +303,7 @@ jobs:
           TAG: ${{ needs.version.outputs.tag }}
           VERSION: ${{ needs.version.outputs.version }}
           SIGNING: ${{ needs.android.outputs.signing }}
+          IOS_RESULT: ${{ needs.ios.result }}
           MODE: ${{ needs.android.outputs.mode }}
         run: |
           cd dist
@@ -323,6 +331,14 @@ jobs:
 
           <img src="https://raw.githubusercontent.com/@REPO@/@FULLSHA@/docs/screens/calendar.png" alt="Month view" width="190"> <img src="https://raw.githubusercontent.com/@REPO@/@FULLSHA@/docs/screens/event.png" alt="An event" width="190"> <img src="https://raw.githubusercontent.com/@REPO@/@FULLSHA@/docs/screens/lists.png" alt="Shared chores list" width="190"> <img src="https://raw.githubusercontent.com/@REPO@/@FULLSHA@/docs/screens/together.png" alt="Hangout goals" width="190">
 
+          ### What's in it
+          - Groups of 2 to 6 people, up to 20 per person, invite by link, and members without an account (a child, a grandparent)
+          - Shared calendar (month, week, day, agenda), repeats, skip a date, choose who takes part
+          - Per-group privacy for your other calendars: Details, Busy only or Hidden
+          - See who's busy (a thin lane per person) and when you're all free (green tint)
+          - Find a time for everyone or all but one; Quick add in plain words ("Dinner Fri 7pm at Toit with Asha")
+          - Lists (to-do, grocery), hangout goals, birthdays and anniversaries, reminders on the phone
+
           @MODE@
 
           ### Android: Groupy-@VERSION@.apk
@@ -332,20 +348,30 @@ jobs:
 
           @SIGNING@
 
-          ### iPhone and iPad: Groupy-@VERSION@-unsigned.ipa
-          iPhones only run apps signed for an Apple ID, and this file is unsigned. Pick one:
-          - **Free Apple ID**: install it with [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io) from a Mac or Windows PC. Apps signed with a free Apple ID stop opening after 7 days until AltStore or Sideloadly re-signs them (AltStore can do this in the background over the same Wi-Fi), and a free Apple ID can have 3 such apps at a time.
-          - **Paid Apple Developer account** ($99 a year): re-sign the IPA with your certificate and install it on your registered devices, or upload a signed build to TestFlight.
-          - **No computer?** Use Groupy in Safari instead: open the website, tap **Share**, then **Add to Home Screen**.
+          @IOS@
 
           SHA256SUMS.txt lists each file's checksum. Full instructions: @DOCS@
           NOTES
           sed -i -e "s|@VERSION@|$VERSION|g" -e "s|@SHA@|$short_sha|g" -e "s|@DOCS@|$docs|g" \
             -e "s|@REPO@|$GITHUB_REPOSITORY|g" -e "s|@FULLSHA@|$GITHUB_SHA|g" notes.md
-          # Replace the two paragraphs without sed, so their text needs no escaping.
-          MODE_TEXT="$mode_text" SIGN_TEXT="$sign_text" node -e '
+          if [ "$IOS_RESULT" = "success" ]; then
+            ios_text="$(cat <<'IOS'
+          ### iPhone and iPad: Groupy-@VERSION@-unsigned.ipa
+          iPhones only run apps signed for an Apple ID, and this file is unsigned. Pick one:
+          - **Free Apple ID**: install it with [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io) from a Mac or Windows PC. Apps signed with a free Apple ID stop opening after 7 days until AltStore or Sideloadly re-signs them, and a free Apple ID can have 3 such apps at a time.
+          - **Paid Apple Developer account** ($99 a year): re-sign the IPA with your certificate and install it on your registered devices, or upload a signed build to TestFlight.
+          - **No computer?** Use Groupy in Safari instead: open the website, tap **Share**, then **Add to Home Screen**.
+          IOS
+          )"
+          else
+            ios_text="### iPhone and iPad
+          The iOS build did not finish in this run, so there is no IPA yet (see this run on the Actions tab). Meanwhile iPhone users can use the website in Safari: **Share**, then **Add to Home Screen**."
+          fi
+          ios_text="$(printf '%s\n' "$ios_text" | sed -e 's/^          //' -e "s|@VERSION@|$VERSION|g")"
+          # Replace the paragraphs without sed, so their text needs no escaping.
+          IOS_TEXT="$ios_text" MODE_TEXT="$mode_text" SIGN_TEXT="$sign_text" node -e '
             const fs = require("fs");
-            const t = fs.readFileSync("notes.md", "utf8").replace("@MODE@", process.env.MODE_TEXT).replace("@SIGNING@", process.env.SIGN_TEXT);
+            const t = fs.readFileSync("notes.md", "utf8").replace("@MODE@", process.env.MODE_TEXT).replace("@SIGNING@", process.env.SIGN_TEXT).replace("@IOS@", process.env.IOS_TEXT);
             fs.writeFileSync("notes.md", t);
           '
           cat notes.md
@@ -363,6 +389,8 @@ jobs:
           else
             prerelease=()
             case "$VERSION" in *-*) prerelease=(--prerelease) ;; esac
-            gh release create "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            # A pushed tag must already exist; from the release branch, this creates the tag at the built commit.
+            if [ "$GITHUB_REF_TYPE" = "tag" ]; then where=(--verify-tag); else where=(--target "$GITHUB_SHA"); fi
+            gh release create "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" "${where[@]}" \
               "${prerelease[@]}" --title "Groupy $VERSION" --notes-file notes.md
           fi
