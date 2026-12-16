@@ -61,7 +61,19 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          # Only used to spot values saved under the wrong tab ("Variables" instead of "Secrets"); never printed.
+          VAR_KEYSTORE_BASE64: ${{ vars.ANDROID_KEYSTORE_BASE64 }}
+          VAR_KEYSTORE_PASSWORD: ${{ vars.ANDROID_KEYSTORE_PASSWORD }}
+          VAR_KEY_ALIAS: ${{ vars.ANDROID_KEY_ALIAS }}
+          VAR_KEY_PASSWORD: ${{ vars.ANDROID_KEY_PASSWORD }}
         run: |
+          as_vars=""
+          for name in VAR_KEYSTORE_BASE64 VAR_KEYSTORE_PASSWORD VAR_KEY_ALIAS VAR_KEY_PASSWORD; do
+            [ -n "${!name}" ] && as_vars="$as_vars ANDROID_${name#VAR_}"
+          done
+          if [ -n "$as_vars" ]; then
+            echo "::warning title=Saved as Variables::These were saved as repository VARIABLES, which builds don't use for signing and which are not hidden in logs:$as_vars. Add them as Secrets instead, then delete the variables."
+          fi
           report=""
           missing=0
           for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
