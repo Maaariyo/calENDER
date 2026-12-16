@@ -5,7 +5,7 @@ The Android and iOS apps are the same Groupy website packaged with [Capacitor](h
 | You push | GitHub builds | You get |
 | --- | --- | --- |
 | a tag such as `v0.1.0` | the site, an Android APK, an iOS IPA | Release **"Groupy 0.1.0"** with `Groupy-0.1.0.apk`, `Groupy-0.1.0-unsigned.ipa` and `SHA256SUMS.txt` |
-| nothing: you click **Run workflow** | the same, from the branch you pick | the **"latest"** pre-release, replaced on every manual run |
+| nothing: you click **Run workflow** | the same, from the branch you pick | release **v&lt;version in package.json&gt;** (new, or its files replaced) |
 
 The workflow is [`.github/workflows/release.yml`](../.github/workflows/release.yml). A release takes about 20-30 minutes, mostly the iOS build.
 
@@ -79,7 +79,7 @@ Share [`https://github.com/Maaariyo/calENDER/releases/latest`](https://github.co
 
 More ways to release:
 
-- **Test build without a tag**: **Actions → Release apps → Run workflow →** pick the branch **→ Run workflow**. The result replaces the pre-release called **latest** (its version comes from `package.json`).
+- **Release without a tag**: **Actions → Release apps → Run workflow →** branch `main` **→ Run workflow**. It publishes `v` + the version in `package.json` (creating the tag). "Require signed APK" is on by default: if the Android signing secrets aren't visible to the run, it stops instead of publishing a debug-signed APK. Pushing the `release` branch does the same without that check.
 - **Beta**: a tag with a suffix, such as `v0.2.0-beta.1`, is published as a **pre-release** (it doesn't become "latest").
 - **A job failed**: open the run and click **Re-run failed jobs**. If the release already exists, the files and notes are replaced.
 - **Bad release**: versions should only go up, so fix the problem and tag `v0.1.1`. To remove the bad one: `gh release delete v0.1.0 --cleanup-tag`.

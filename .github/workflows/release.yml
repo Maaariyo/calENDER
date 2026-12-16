@@ -19,7 +19,13 @@ on:
     # Pushing the "release" branch publishes package.json's version as tag v<version> (the workflow creates the
     # tag and the release itself). Useful where tags can't be pushed directly.
     branches: [release]
+  # Actions -> Release apps -> Run workflow: publishes package.json's version as v<version>.
   workflow_dispatch:
+    inputs:
+      require_signed_apk:
+        description: "Stop if the Android signing secrets aren't available (no debug-signed APK)"
+        type: boolean
+        default: true
 
 # Build jobs only read the code. The publish job below asks for write access for itself alone.
 permissions:
@@ -58,7 +64,7 @@ jobs:
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then
             tag="$GITHUB_REF_NAME"
             version="${tag#v}"
-          elif [ "$GITHUB_REF" = "refs/heads/release" ]; then
+          elif [ "$GITHUB_REF" = "refs/heads/release" ] || [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
             version="$(node -p 'require("./package.json").version')"
             tag="v$version"
           else
@@ -164,6 +170,7 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          REQUIRE_SIGNED: ${{ inputs.require_signed_apk }}
         run: |
           mkdir -p dist
           out="dist/Groupy-$VERSION.apk"
@@ -174,6 +181,10 @@ jobs:
             if [ -n "${!name}" ]; then report="$report $name=set"; set_count=$((set_count + 1)); else report="$report $name=MISSING"; fi
           done
           echo "::notice title=Signing secrets::$report"
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "$REQUIRE_SIGNED" = "true" ] && [ "$set_count" -lt 4 ]; then
+            echo "::error title=Signing secrets::This run can see only $set_count of the 4 Android signing secrets, and 'require signed APK' is on, so nothing is published. Check Settings > Secrets and variables > Actions > Repository secrets."
+            exit 1
+          fi
           if [ "$set_count" -gt 0 ] && [ "$set_count" -lt 4 ]; then
             echo "::error title=Signing secrets::Only $set_count of the 4 Android signing secrets are set, so this build would not be signed with your key. Add the missing ones (Settings > Secrets and variables > Actions > Repository secrets)."
             exit 1
