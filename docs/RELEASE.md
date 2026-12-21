@@ -95,6 +95,10 @@ The run number goes up on every run, so a newer build always counts as an update
 
 ---
 
+### Publishing an APK signed outside GitHub Actions
+
+If the signing secrets aren't available to Actions, sign the APK on a computer that has the key (`zipalign -p 4`, then `apksigner sign --ks groupy-release.jks --ks-key-alias groupy`), then publish it by hand: **Releases → Draft a new release →** tag `v<version>` on `main` **→** attach the APK and `SHA256SUMS.txt` **→ Publish**. The new tag starts the release workflow, which keeps every file already on the release (it never replaces a hand-signed APK) and only adds what's missing, such as the iPhone IPA.
+
 ## 3. Install the Android APK
 
 1. On the Android phone, open the release and tap **`Groupy-<version>.apk`** under **Assets**.

@@ -404,9 +404,17 @@ jobs:
               --prerelease --target "$GITHUB_SHA" \
               --title "Groupy latest build ($VERSION, $short_sha)" --notes-file notes.md
           elif gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            # The release already exists (published by hand or by an earlier run): add or replace the files
-            # and keep its notes, so hand-written notes and screenshots survive a CI run.
-            gh release upload "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+            # The release already exists (published by hand, e.g. with an APK signed outside CI, or by an earlier
+            # run): keep its notes and every file already attached, and add only the files it doesn't have yet.
+            # Never replace: a hand-signed APK must not be swapped for a debug-signed one.
+            existing="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
+            for f in "${files[@]}"; do
+              if printf '%s\n' "$existing" | grep -Fxq "$f"; then
+                echo "Keeping the $f already on the release."
+              else
+                gh release upload "$TAG" "$f" --repo "$GITHUB_REPOSITORY"
+              fi
+            done
           else
             prerelease=()
             case "$VERSION" in *-*) prerelease=(--prerelease) ;; esac
