@@ -90,7 +90,7 @@ jobs:
     env:
       VERSION: ${{ needs.version.outputs.version }}
     outputs:
-      signing: ${{ steps.apk.outputs.signing }}
+      signing: ${{ steps.presigned.outputs.found == 'true' && 'release' || steps.apk.outputs.signing }}
       mode: ${{ steps.site.outputs.mode }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -161,9 +161,43 @@ jobs:
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon --stacktrace
 
+      # An APK signed with the release key outside Actions can be committed to the "signed-apks" branch as
+      # Groupy-<version>.apk. It is used only if its certificate is Groupy's release certificate and its package
+      # and version match this release; otherwise the run stops (a wrong file is never published).
+      - name: Use a pre-signed APK from the signed-apks branch, if there is one
+        id: presigned
+        env:
+          # Public fingerprint of Groupy's release certificate (not a secret).
+          RELEASE_CERT_SHA256: 3153086839ff31ac1bc9ff9651a31d4a3bf7bc806a81c787ca8cf5ee23abc022
+        run: |
+          mkdir -p dist
+          out="dist/Groupy-$VERSION.apk"
+          if ! git fetch --depth=1 --quiet "https://github.com/$GITHUB_REPOSITORY.git" signed-apks 2>/dev/null; then
+            echo "No signed-apks branch."; echo "found=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if ! git cat-file -e "FETCH_HEAD:Groupy-$VERSION.apk" 2>/dev/null; then
+            echo "No pre-signed Groupy-$VERSION.apk on signed-apks."; echo "found=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          git show "FETCH_HEAD:Groupy-$VERSION.apk" > "$out"
+          sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          tools="$(find "$sdk/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          certs="$("$tools/apksigner" verify --print-certs "$out")" || { echo "::error title=Pre-signed APK::Groupy-$VERSION.apk on signed-apks has no valid signature."; exit 1; }
+          cert="$(printf '%s\n' "$certs" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n 1)"
+          if [ "$cert" != "$RELEASE_CERT_SHA256" ]; then
+            echo "::error title=Pre-signed APK::Groupy-$VERSION.apk is signed with a different certificate ($cert), not Groupy's release key."; exit 1
+          fi
+          badging="$("$tools/aapt2" dump badging "$out" | head -n 1)"
+          case "$badging" in
+            *"name='app.groupy.calendar'"*"versionName='$VERSION'"*) ;;
+            *) echo "::error title=Pre-signed APK::Package or version doesn't match this release ($badging)."; exit 1 ;;
+          esac
+          echo "::notice title=Pre-signed APK::Using Groupy-$VERSION.apk from signed-apks (release certificate verified)."
+          echo "found=true" >> "$GITHUB_OUTPUT"
+
       # With the four keystore secrets (docs/RELEASE.md) the download is a release APK signed with your
       # own key, so each new version installs over the last one. Without them it is the debug APK.
       - name: Sign a release APK, or use the debug APK
+        if: steps.presigned.outputs.found != 'true'
         id: apk
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
