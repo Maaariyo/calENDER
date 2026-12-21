@@ -181,10 +181,13 @@ jobs:
           git show "FETCH_HEAD:Groupy-$VERSION.apk" > "$out"
           sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           tools="$(find "$sdk/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
-          certs="$("$tools/apksigner" verify --print-certs "$out")" || { echo "::error title=Pre-signed APK::Groupy-$VERSION.apk on signed-apks has no valid signature."; exit 1; }
-          cert="$(printf '%s\n' "$certs" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n 1)"
+          certs="$("$tools/apksigner" verify --print-certs "$out" 2>&1)" || { echo "::error title=Pre-signed APK::Groupy-$VERSION.apk on signed-apks has no valid signature."; exit 1; }
+          echo "apksigner $(basename "$tools") reports:"; printf '%s\n' "$certs" | grep -i 'certificate' || true
+          # Every signer line ("Signer #1 certificate SHA-256 digest: ..." or, in newer build-tools,
+          # "Signer (minSdkVersion=...) certificate SHA-256 digest: ...") must carry the release certificate.
+          cert="$(printf '%s\n' "$certs" | grep -ioE 'certificate SHA-256 digest: *[0-9a-f]{64}' | grep -oiE '[0-9a-f]{64}$' | tr 'A-F' 'a-f' | sort -u | paste -sd, -)"
           if [ "$cert" != "$RELEASE_CERT_SHA256" ]; then
-            echo "::error title=Pre-signed APK::Groupy-$VERSION.apk is signed with a different certificate ($cert), not Groupy's release key."; exit 1
+            echo "::error title=Pre-signed APK::Groupy-$VERSION.apk: certificate '$cert' is not Groupy's release certificate (build-tools $(basename "$tools"); $(printf '%s\n' "$certs" | grep -ci 'sha-256') SHA-256 lines)."; exit 1
           fi
           badging="$("$tools/aapt2" dump badging "$out" | head -n 1)"
           case "$badging" in
